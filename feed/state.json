@@ -1,0 +1,33 @@
+{
+ "firstPrints": {
+  "2026-09": {
+   "core_cpi": 0.3348,
+   "cpi": 0.6485,
+   "core_pce": 0.3165,
+   "pce": 0.4908
+  },
+  "2026-10": {
+   "core_cpi": 0.2963,
+   "cpi": 0.3503
+  }
+ },
+ "nowcast": {
+  "2026-11": {
+   "cpi": 0.0,
+   "core_cpi": 0.21,
+   "pce": 0.14,
+   "core_pce": 0.27,
+   "asOf": "Nov 30"
+  },
+  "2026-10": {
+   "pce": 0.31,
+   "core_pce": 0.27,
+   "asOf": "Nov 20"
+  }
+ },
+ "releases": {
+  "2026-11": "Nov CPI due Thu Dec 10 (the day after the Dec 8-9 FOMC)"
+ },
+ "gas": {},
+ "consensus": {}
+}
