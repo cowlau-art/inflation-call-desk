@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inflation Call Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: one working column; summary readout on top, inputs below, record on its own view. Single dark theme by choice, like a trading screen. */
+  --bg: #0e1420;
+  --panel: #151d2c;
+  --line: #243149;
+  --ink: #e6ebf3;
+  --muted: #8b98ae;
+  --accent: #e9b949;      /* call / your number */
+  --print: #f2f4f8;       /* the print */
+  --cpi: #5b8def;         /* CPI core */
+  --cpih: #3fb68b;        /* CPI headline */
+  --pce: #d9893b;         /* PCE core */
+  --pceh: #b07ad8;        /* PCE headline */
+  --good: #3fb68b;
+  --bad: #e5675a;
+  --display: "Newsreader", Georgia, serif;
+  --body: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.45; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+header { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: end; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+h1 { font-family: var(--display); font-weight: 600; font-size: 30px; margin: 0; letter-spacing: -0.01em; }
+h1 + p { margin: 2px 0 0; color: var(--muted); }
+h2 { font-family: var(--display); font-weight: 500; font-size: 21px; margin: 0 0 4px; text-wrap: balance; }
+h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; font-weight: 500; }
+nav { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 5px; font-weight: 500; }
+nav a[aria-current="page"] { background: var(--line); color: var(--ink); }
+nav a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sub { color: var(--muted); font-size: 13px; }
+.mono, td.num, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+section.view { display: none; }
+section.view.on { display: block; }
+.bar-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 20px 0 12px; }
+.bar-row label { color: var(--muted); }
+select, input[type="number"], input[type="text"], input[type="date"], textarea {
+  background: #0b111b; color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; font: inherit;
+}
+input[type="number"] { width: 84px; font-family: var(--mono); text-align: right; }
+input.yours { border-color: #6b5a2a; }
+button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; }
+button.primary { background: var(--accent); color: #1b1503; border-color: var(--accent); font-weight: 600; }
+button.ghost { background: transparent; }
+button.small { padding: 2px 8px; font-size: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.tile .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.tile .v { font-family: var(--mono); font-size: 26px; margin-top: 4px; }
+.tile .v small { font-size: 14px; color: var(--muted); }
+.tile .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.tile.call { border-top: 3px solid var(--accent); }
+.chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.chip.warn { color: var(--accent); border-color: #6b5a2a; }
+.chip.good { color: var(--good); border-color: #23604a; }
+.chip.bad { color: var(--bad); border-color: #6e322c; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-top: 16px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 5px 8px; border-bottom: 1px solid #1c2638; vertical-align: middle; }
+td.num, th.num { text-align: right; }
+tr.group td { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; padding-top: 12px; border-bottom: none; }
+tr.group td .num { text-transform: none; letter-spacing: 0; }
+.hint { color: var(--muted); font-size: 12px; max-width: 34ch; }
+.cbar { display: inline-block; height: 8px; border-radius: 2px; vertical-align: middle; }
+.helper { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; display: grid; gap: 6px; }
+.helper:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
+.helper .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.helper p { margin: 0; }
+.pub td { white-space: nowrap; }
+.note { color: var(--muted); font-size: 12px; margin-top: 8px; max-width: 75ch; }
+.status { font-size: 12px; color: var(--muted); }
+.empty { color: var(--muted); padding: 24px; text-align: center; border: 1px dashed var(--line); border-radius: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 6px 0; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+svg text { fill: var(--muted); font-family: var(--mono); font-size: 10px; }
+.method { max-width: 75ch; }
+.method p, .method li { color: #c9d2e0; }
+.method a { color: var(--accent); }
+.prose-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.confirm { color: var(--bad); }
+textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 12px; }
+@media (prefers-reduced-motion: no-preference) { button { transition: background .15s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Inflation Call Desk</h1>
+      <p>Build the monthly CPI and PCE call component by component, then score every call against the first print.</p>
+    </div>
+    <nav aria-label="Views">
+      <a href="#call" data-view="call">Build the call</a>
+      <a href="#record" data-view="record">Record</a>
+      <a href="#method" data-view="method">Method</a>
+    </nav>
+  </header>
+
+  <!-- ================= CALL ================= -->
+  <section class="view" id="view-call">
+    <div class="bar-row">
+      <label for="month">Calling</label>
+      <select id="month"></select>
+      <span class="sub" id="releaseNote"></span>
+      <span class="chip" id="dataStatus">No data feed loaded</span>
+      <span style="flex:1"></span>
+      <button class="ghost small" id="resetSeed" type="button">Reset rows to defaults</button>
+      <span class="status" id="saveStatus">Loading saved work…</span>
+    </div>
+
+    <div class="tiles" id="callTiles"></div>
+    <p class="note" id="seedNote"></p>
+
+    <div class="grid2">
+      <div class="panel">
+        <h2>CPI, bottom up</h2>
+        <p class="sub" id="cpiIntro">Enter your seasonally adjusted month-over-month read for each component. Weights are BLS relative importance for September 2026. Contribution is to all-items CPI, in basis points.</p>
+        <div class="scroll"><table id="cpiTable"></table></div>
+      </div>
+      <div>
+        <div class="panel" id="helpers">
+          <h2>Helpers</h2>
+          <div class="helper">
+            <h3>Gasoline</h3>
+            <p class="sub">Monthly average retail price change (EIA weekly or AAA), unadjusted, plus the seasonal adjustment. Last month's adjustment was +1.7pp (−0.7% raw printed +1.0% SA).</p>
+            <div class="row"><label for="gasNsa">Raw change %</label><input type="number" step="0.1" id="gasNsa"><label for="gasSa">Seasonal adj. pp</label><input type="number" step="0.1" id="gasSa"><button class="small" type="button" data-apply="gas">Apply</button></div>
+            <p class="sub mono" id="gasOut"></p>
+          </div>
+          <div class="helper">
+            <h3>Used cars</h3>
+            <p class="sub">CPI used cars tends to follow the Manheim index with a lag of about two months and only partial pass-through. The defaults are a rule of thumb; fit your own.</p>
+            <div class="row"><label for="manheim">Manheim m/m % (lagged)</label><input type="number" step="0.1" id="manheim"><label for="usedBeta">Pass-through</label><input type="number" step="0.05" id="usedBeta"><button class="small" type="button" data-apply="used">Apply</button></div>
+            <p class="sub mono" id="usedOut"></p>
+          </div>
+          <div class="helper">
+            <h3>Portfolio management (PCE only)</h3>
+            <p class="sub">The PPI for portfolio management follows asset values with a lag, which is the main driver of the CPI–PCE wedge when stocks move. Use last month's average S&amp;P 500 level change.</p>
+            <div class="row"><label for="spx">S&amp;P 500 avg level m/m %</label><input type="number" step="0.1" id="spx"><label for="spxBeta">Pass-through</label><input type="number" step="0.05" id="spxBeta"><button class="small" type="button" data-apply="equity">Apply</button></div>
+            <p class="sub mono" id="spxOut"></p>
+          </div>
+        </div>
+        <div class="panel" id="modelCheck" hidden></div>
+        <div class="panel">
+          <h2>Against the field</h2>
+          <p class="sub">Your call beside consensus and the Cleveland Fed nowcast. Rounding room is how many basis points your unrounded call can move before the rounded print changes.</p>
+          <div class="scroll"><table id="fieldTable"></table></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Bridge to PCE</h2>
+      <p class="sub">Core PCE built from the same CPI reads where BEA uses CPI prices, plus PPI and BEA-imputed pieces that CPI does not see. Shares are approximate percent of core PCE and editable; refine them from BEA Table 2.4.5U. Blank PPI fields fall back to the matching CPI component.</p>
+      <div class="scroll"><table id="pceTable"></table></div>
+      <p class="note" id="pceNote"></p>
+      <div id="pceMethodBox"></div>
+    </div>
+
+    <div class="panel pub">
+      <h2>Log this month's calls</h2>
+      <p class="sub">Freezes your numbers into the record. Enter the first print later on the Record view and the scoring fills in.</p>
+      <div class="scroll"><table id="pubTable"></table></div>
+      <div class="bar-row">
+        <label for="pubDate">Published</label><input type="date" id="pubDate">
+        <label for="pubNote">Note</label><input type="text" id="pubNote" placeholder="e.g. leaning below consensus on used cars" style="flex:1;min-width:220px">
+        <button class="primary" type="button" id="logBtn">Log calls</button>
+        <span class="status" id="logStatus"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RECORD ================= -->
+  <section class="view" id="view-record">
+    <div class="bar-row"><h2 style="margin:0">Record</h2><span class="sub">Every call, scored against the print as first published. Misses stay in.</span></div>
+    <div class="tiles" id="recTiles"></div>
+    <div class="panel">
+      <h3>Call against print</h3>
+      <div class="legend"><span><i style="background:var(--cpi)"></i>CPI core</span><span><i style="background:var(--cpih)"></i>CPI headline</span><span><i style="background:var(--pce)"></i>PCE core</span><span><i style="background:var(--pceh)"></i>PCE headline</span><span><i style="background:transparent;border:1.5px solid var(--print);transform:rotate(45deg);width:8px;height:8px"></i>First print</span></div>
+      <div class="scroll" id="chartCall"></div>
+      <h3 style="margin-top:16px">Miss, basis points, with the average of the last 6 calls</h3>
+      <div class="scroll" id="chartMiss"></div>
+      <p class="note" id="yearLine"></p>
+    </div>
+    <div class="panel">
+      <h3>Calls</h3>
+      <div class="scroll"><table id="recTable"></table></div>
+      <p class="note">Enter the first print unrounded where you can (compute it from the index levels in the release, or take the unrounded figure the wires publish). Revisions go in their own column and never change the score.</p>
+    </div>
+    <div class="panel">
+      <h3>Backup</h3>
+      <p class="sub">Your record saves to your account automatically. Copy it out here, or paste a backup in and load it.</p>
+      <textarea id="backup" aria-label="Record backup JSON"></textarea>
+      <div class="bar-row"><button type="button" id="copyBackup">Copy backup</button><button type="button" id="loadBackup">Load pasted backup</button><span class="status" id="backupStatus"></span></div>
+    </div>
+  </section>
+
+  <!-- ================= METHOD ================= -->
+  <section class="view" id="view-method">
+    <div class="method">
+      <h2>How the call is built</h2>
+      <p>The workflow copies what David Cervantes describes publicly in his inflation previews: go through the CPI component by component (used cars, rent and OER, airfares, motor vehicle insurance, financial services, tariff-exposed core goods), form a view on each, add them up, then translate core CPI into core PCE through the pieces PCE takes from the PPI. He publishes the call against consensus and checks it against the Cleveland Fed nowcast, and scores it against the first print. His actual model, scrapers and weights are not public, so the numbers here are yours.</p>
+      <div class="prose-cols">
+        <div>
+          <h3>CPI</h3>
+          <ul>
+            <li>Weights are BLS CPI-U relative importance, September 2026. "Other" rows are what remains of each published aggregate, so the rows add up to exactly 100.</li>
+            <li>Each component's contribution is its weight × your m/m. Core is the weighted average of the goods, shelter and services rows; supercore is services excluding shelter.</li>
+            <li>Each row starts at its trend default: the 6-month average for rent and OER, flat for gasoline and other fuels, and the 12-month average for everything else, computed from seasonally adjusted index levels. "Other" rows and motor vehicle insurance are backed out of the published aggregates, so their history is derived, not published.</li>
+            <li>Weights roll forward each month by relative price changes, the way BLS updates relative importance between reweightings.</li>
+            <li>October and November 2025 changes are interpolated: BLS collected no prices in October 2025.</li>
+            <li>The data refreshes weekly. First prints are recorded the first week they appear and never overwritten, so later revisions cannot change your score.</li>
+          </ul>
+          <h3>PCE</h3>
+          <ul>
+            <li>About 90% of core PCE uses BLS prices available mid-month (Chicago Fed, Flash PCE, Sept 2026). The rest is BEA-imputed: financial services furnished without payment, NPISH, some insurance.</li>
+            <li>Health care, portfolio management and air transport come from the PPI, which lands a day or two around CPI. Put the PPI reads in once they're out.</li>
+            <li>Food services are in core PCE but outside core CPI, so a hot restaurant print moves core PCE and not core CPI.</li>
+            <li>Headline PCE ≈ 88.5% core + 7.5% food at home + 4.0% energy.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Scoring</h3>
+          <ul>
+            <li>Miss = |call − first print| in basis points. Revisions are recorded but never change the score.</li>
+            <li>Rounded right = your call and the print round to the same tenth.</li>
+            <li>Closer than consensus / Cleveland Fed: a tie is within 0.05bp.</li>
+            <li>The 6-call average needs at least 3 scored calls.</li>
+          </ul>
+          <h3>Sources to check each month</h3>
+          <ul>
+            <li><a href="https://www.bls.gov/schedule/news_release/cpi.htm">BLS CPI release schedule</a> and <a href="https://www.bls.gov/news.release/cpi.t01.htm">Table 1</a></li>
+            <li><a href="https://www.clevelandfed.org/indicators-and-data/inflation-nowcasting">Cleveland Fed inflation nowcast</a></li>
+            <li><a href="https://www.chicagofed.org/publications/chicago-fed-letter/2026/529">Chicago Fed, Flash PCE</a></li>
+            <li><a href="https://www.eia.gov/petroleum/gasdiesel/">EIA weekly gasoline prices</a></li>
+            <li><a href="https://site.manheim.com/en/services/consulting/used-vehicle-value-index.html">Manheim Used Vehicle Value Index</a></li>
+            <li><a href="https://apps.bea.gov/iTable/?reqid=19&amp;step=2&amp;isuri=1&amp;categories=survey">BEA NIPA tables</a> (2.4.5U for PCE shares)</li>
+          </ul>
+        </div>
+      </div>
+      <p class="note">This is a forecasting worksheet, not investment advice. Approximate PCE shares and the helper pass-through numbers are starting points to replace with your own estimates.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+// ---------- Model: pure functions, no DOM ----------
+// CPI-U relative importance, September 2026 (BLS Table 1, October 2026 release).
+// Residual rows are what is left of each published aggregate after the named rows.
+const CPI_COMPONENTS = [
+  // id, label, group, weight, octPrint (SA m/m, Oct 2026), driver hint
+  { id: "food_home", label: "Food at home", group: "food", w: 8.162, oct: 0.4, hint: "Grocery scrapers, USDA retail prices, PPI finished consumer foods" },
+  { id: "food_away", label: "Food away from home", group: "food", w: 5.285, oct: 0.5, hint: "Menu-price trend; sticky near 0.3" },
+  { id: "gasoline", label: "Gasoline (all types)", group: "energy", w: 4.080, oct: 1.0, hint: "Use the gasoline helper: EIA/AAA monthly average, then seasonal factor", helper: "gas" },
+  { id: "energy_oth", label: "Fuel oil and other motor fuel", group: "energy", w: 0.323, oct: 2.0, hint: "Heating oil / diesel futures" },
+  { id: "electricity", label: "Electricity", group: "energy", w: 2.513, oct: 0.9, hint: "EIA retail price, PJM/ISO pass-through" },
+  { id: "gas_service", label: "Utility (piped) gas", group: "energy", w: 0.732, oct: -0.8, hint: "Henry Hub, 1 to 2 month lag" },
+  { id: "apparel", label: "Apparel", group: "goods", w: 2.489, oct: 0.1, hint: "Online apparel scrapers; tariff pass-through" },
+  { id: "new_veh", label: "New vehicles", group: "goods", w: 3.729, oct: 0.2, hint: "J.D. Power / Kelley transaction prices, incentives" },
+  { id: "used_veh", label: "Used cars and trucks", group: "goods", w: 2.670, oct: -1.2, hint: "Use the used-car helper: Manheim, lagged", helper: "used" },
+  { id: "med_goods", label: "Medical care commodities", group: "goods", w: 1.378, oct: 0.5, hint: "Rx list-price changes; noisy" },
+  { id: "goods_oth", label: "Other core goods", group: "goods", w: 8.541, oct: 0.55, hint: "Furnishings, recreation, household goods; tariff exposure. No clean series: your read", resid: true },
+  { id: "rent", label: "Rent of primary residence", group: "shelter", w: 7.707, oct: 0.2, hint: "6-month panel: trend of last prints, Zillow/Apartment List with ~12 month lag" },
+  { id: "oer", label: "Owners' equivalent rent", group: "shelter", w: 25.853, oct: 0.3, hint: "Tracks rent; watch single-family weight and the 6-month panel rotation" },
+  { id: "shelter_oth", label: "Lodging and tenants' insurance", group: "shelter", w: 1.678, oct: 0.5, hint: "Hotel rates (STR); volatile" , resid: true },
+  { id: "med_svc", label: "Medical care services", group: "services", w: 6.813, oct: 0.3, hint: "Physician/hospital trend; health insurance retained-earnings method" },
+  { id: "mv_ins", label: "Motor vehicle insurance", group: "services", w: 2.510, oct: 0.7, hint: "State rate filings (S&P/RateWatch)" },
+  { id: "airfare", label: "Airline fares", group: "services", w: 1.055, oct: 0.4, hint: "Jet fuel, fare scrapers; very volatile" },
+  { id: "mv_maint", label: "Vehicle maintenance and repair", group: "services", w: 1.065, oct: 0.6, hint: "Parts costs, labor" },
+  { id: "trans_oth", label: "Other transportation services", group: "services", w: 1.626, oct: 0.4, hint: "Car rental, fees, public transit", resid: true },
+  { id: "svc_oth", label: "Other core services", group: "services", w: 11.791, oct: 0.38, hint: "Recreation, education, communication, personal and financial services. Your read", resid: true },
+];
+
+const GROUPS = {
+  food: "Food", energy: "Energy", goods: "Core goods", shelter: "Shelter", services: "Core services ex-shelter",
+};
+
+// Approximate core PCE expenditure shares (percent of core PCE). Editable on the page.
+// Source of truth to refine them: BEA NIPA Table 2.4.5U (nominal PCE by type of product).
+const PCE_ROWS = [
+  { id: "p_housing", label: "Housing (rent + OER)", w: 15.8, src: "CPI", link: "housing" },
+  { id: "p_newveh", label: "New vehicles", w: 3.3, src: "CPI", link: "new_veh" },
+  { id: "p_usedveh", label: "Net used vehicles", w: 1.3, src: "CPI", link: "used_veh" },
+  { id: "p_apparel", label: "Clothing and footwear", w: 3.6, src: "CPI", link: "apparel" },
+  { id: "p_medgoods", label: "Pharmaceutical and medical products", w: 4.1, src: "CPI", link: "med_goods" },
+  { id: "p_goodsoth", label: "Other core goods", w: 13.0, src: "CPI", link: "goods_oth" },
+  { id: "p_foodsvc", label: "Food services and accommodations", w: 8.0, src: "CPI", link: "food_away" },
+  { id: "p_health", label: "Health care services", w: 18.0, src: "PPI", input: true, def: null, link: "med_svc", hint: "PPI physician, hospital and home-health indexes; defaults to CPI medical services" },
+  { id: "p_portfolio", label: "Portfolio management and investment advice", w: 1.8, src: "PPI", input: true, def: 0.3, helper: "equity", hint: "PPI portfolio management tracks asset values with a lag" },
+  { id: "p_finoth", label: "Other financial services and insurance", w: 7.5, src: "BEA", input: true, def: 0.25, hint: "Imputed bank services, life/health insurance; forecast from trend" },
+  { id: "p_mvins", label: "Motor vehicle insurance", w: 0.8, src: "CPI", link: "mv_ins" },
+  { id: "p_air", label: "Air transportation", w: 0.6, src: "PPI", input: true, def: null, link: "airfare", hint: "PPI airline passenger services; often diverges from CPI airfares" },
+  { id: "p_npish", label: "Nonprofit institutions (NPISH)", w: 3.0, src: "BEA", input: true, def: 0.25, hint: "Input-cost based; forecast from trend" },
+  { id: "p_svcoth", label: "Other core services", w: null, src: "CPI", link: "svc_mix", hint: "Remainder of the 100%; driven by CPI other services and other transportation" },
+];
+
+// Headline PCE shares (percent of total PCE), approximate.
+const PCE_HEADLINE = { core: 88.5, food: 7.5, energy: 4.0 };
+
+function round1(x) { return Math.round(x * 10 + 1e-9 * Math.sign(x)) / 10; }
+
+function weightedAvg(pairs) {
+  let s = 0, w = 0;
+  for (const [v, wt] of pairs) { if (isFinite(v) && isFinite(wt)) { s += v * wt; w += wt; } }
+  return w ? s / w : NaN;
+}
+
+// inputs: {componentId: m/m %}
+function computeCPI(inputs, comps = CPI_COMPONENTS, wOverride = null) {
+  if (wOverride) comps = comps.map(c => ({ ...c, w: wOverride[c.id] ?? c.w }));
+  const wOf = id => (comps.find(c => c.id === id) || {}).w;
+  const val = id => Number(inputs[id]);
+  const contrib = {};
+  let total = 0, wTotal = 0;
+  const agg = {};
+  for (const c of comps) {
+    const v = val(c.id);
+    contrib[c.id] = (v * c.w) / 100; // percentage points of all items
+    total += v * c.w; wTotal += c.w;
+    (agg[c.group] = agg[c.group] || []).push([v, c.w]);
+  }
+  const pick = groups => weightedAvg(comps.filter(c => groups.includes(c.group)).map(c => [val(c.id), c.w]));
+  const out = {
+    headline: total / wTotal,
+    core: pick(["goods", "shelter", "services"]),
+    coreGoods: pick(["goods"]),
+    coreServices: pick(["shelter", "services"]),
+    supercore: pick(["services"]),
+    shelter: pick(["shelter"]),
+    food: pick(["food"]),
+    energy: pick(["energy"]),
+    contrib,
+    housing: weightedAvg([[val("rent"), wOf("rent")], [val("oer"), wOf("oer")]]),
+    svc_mix: weightedAvg([[val("svc_oth"), wOf("svc_oth")], [val("trans_oth"), wOf("trans_oth")], [val("mv_maint"), wOf("mv_maint")]]),
+  };
+  return out;
+}
+
+// pceInputs: {rowId: m/m} for input rows; null/'' -> fall back to linked CPI value
+function computePCE(cpiInputs, cpiOut, pceInputs, rows = PCE_ROWS, head = PCE_HEADLINE) {
+  const fixed = rows.filter(r => r.w != null).reduce((s, r) => s + r.w, 0);
+  const lines = rows.map(r => {
+    const w = r.w != null ? r.w : 100 - fixed;
+    let v, how;
+    const user = pceInputs[r.id];
+    if (r.input && user !== undefined && user !== null && user !== "" && isFinite(Number(user))) { v = Number(user); how = "your input"; }
+    else if (r.link === "housing") { v = cpiOut.housing; how = "from CPI rent/OER"; }
+    else if (r.link === "svc_mix") { v = cpiOut.svc_mix; how = "from CPI"; }
+    else if (r.link) { v = Number(cpiInputs[r.link]); how = r.input ? "CPI fallback" : "from CPI"; }
+    else { v = r.def; how = "trend default"; }
+    return { ...r, w, v, how, c: (v * w) / 100 };
+  });
+  const core = lines.reduce((s, l) => s + l.v * l.w, 0) / lines.reduce((s, l) => s + l.w, 0);
+  const headline = (core * head.core + Number(cpiInputs.food_home) * head.food + cpiOut.energy * head.energy) / (head.core + head.food + head.energy);
+  return { core, headline, lines, remainder: 100 - fixed };
+}
+
+// Distance (bp) from an unrounded m/m to the rounding boundaries of its rounded value.
+function roundingRoom(x) {
+  const r = round1(x);
+  return { rounded: r, downBp: (x - (r - 0.05)) * 100, upBp: ((r + 0.05) - x) * 100 };
+}
+
+// ---------- Record scoring ----------
+function scoreCall(c) {
+  const has = v => v !== null && v !== undefined && v !== "" && isFinite(Number(v));
+  if (!has(c.print) || !has(c.call)) return { scored: false };
+  const call = Number(c.call), print = Number(c.print);
+  const miss = Math.abs(call - print) * 100;
+  const out = { scored: true, miss, signed: (call - print) * 100, roundedRight: round1(call) === round1(print) };
+  const vs = key => {
+    if (!has(c[key])) return null;
+    const other = Math.abs(Number(c[key]) - print) * 100;
+    if (Math.abs(other - miss) < 0.05) return { result: "tie", other };
+    return { result: miss < other ? "win" : "loss", other };
+  };
+  out.cons = vs("consensus");
+  out.cleve = vs("cleveland");
+  return out;
+}
+
+function summarize(calls) {
+  const rows = calls.map(c => ({ c, s: scoreCall(c) })).filter(x => x.s.scored)
+    .sort((a, b) => (a.c.target + a.c.measure).localeCompare(b.c.target + b.c.measure));
+  const n = rows.length;
+  const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN;
+  const vsBlock = key => {
+    const r = rows.filter(x => x.s[key]);
+    return {
+      n: r.length,
+      wins: r.filter(x => x.s[key].result === "win").length,
+      ties: r.filter(x => x.s[key].result === "tie").length,
+      mine: avg(r.map(x => x.s.miss)),
+      theirs: avg(r.map(x => x.s[key].other)),
+    };
+  };
+  const byYear = {};
+  for (const x of rows) { const y = x.c.target.slice(0, 4); (byYear[y] = byYear[y] || []).push(x.s.miss); }
+  const rolling = rows.map((x, i) => { const w = rows.slice(Math.max(0, i - 5), i + 1); return w.length >= 3 ? avg(w.map(z => z.s.miss)) : null; });
+  const half = Math.floor(n / 2);
+  return {
+    rows, n,
+    avgMiss: avg(rows.map(x => x.s.miss)),
+    bias: avg(rows.map(x => x.s.signed)),
+    roundedRight: rows.filter(x => x.s.roundedRight).length,
+    cons: vsBlock("cons"), cleve: vsBlock("cleve"),
+    byYear: Object.fromEntries(Object.entries(byYear).map(([y, a]) => [y, { n: a.length, avg: avg(a) }])),
+    rolling,
+    firstHalf: n >= 4 ? avg(rows.slice(0, half).map(x => x.s.miss)) : NaN,
+    secondHalf: n >= 4 ? avg(rows.slice(n - half).map(x => x.s.miss)) : NaN,
+    half,
+  };
+}
+
+// ---------- Feed analytics (history-based defaults and backtests) ----------
+const RULES = [1, 3, 6, 12];
+const CORE_GROUPS = ["goods", "shelter", "services"];
+function meanLast(arr, end, k) { // mean of the last k non-null values before index `end`
+  const v = []; for (let i = end - 1; i >= 0 && v.length < k; i--) if (arr[i] != null) v.push(arr[i]);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+function analyzeFeed(feed, comps = CPI_COMPONENTS, start = 13) {
+  const n = feed.months.length, out = { rules: {}, defaults: {}, compMae: {} };
+  const last = feed.months.indexOf(feed.lastCpiMonth);
+  // 1. trend default per component: 6-month average for rent and OER (sticky), 12-month average for the rest.
+  //    Fixed in advance rather than fitted per component, which only chased noise in testing.
+  for (const c of comps) {
+    const x = feed.components[c.id].mm, k = (c.id === "rent" || c.id === "oer") ? 6 : 12;
+    let e = 0, cnt = 0;
+    for (let t = start; t <= last; t++) { if (x[t] == null) continue; const f = meanLast(x, t, k); if (f == null) continue; e += Math.abs(f - x[t]); cnt++; }
+    out.rules[c.id] = k; out.compMae[c.id] = cnt ? e / cnt : null;
+    out.defaults[c.id] = meanLast(x, last + 1, k);
+    // Fuel prices have no usable trend: assume flat until the gasoline helper or your own read says otherwise.
+    if (c.id === "gasoline" || c.id === "energy_oth") { out.defaults[c.id] = 0; out.rules[c.id] = 0; }
+  }
+  // 2. model-only backtest of core CPI, against two naive forecasts
+  const core = feed.headline.core_cpi, rows = [];
+  const coreIds = comps.filter(c => CORE_GROUPS.includes(c.group)).map(c => c.id);
+  for (let t = start; t <= last; t++) {
+    if (core[t] == null) continue;
+    let s = 0, w = 0;
+    for (const id of coreIds) { const f = meanLast(feed.components[id].mm, t, out.rules[id]); const wt = feed.components[id].w[t - 1]; if (f == null || wt == null) continue; s += f * wt; w += wt; }
+    rows.push({ m: feed.months[t], model: s / w, actual: core[t], naive1: meanLast(core, t, 1), naive12: meanLast(core, t, 12) });
+  }
+  const mae = (key, r = rows) => r.reduce((a, x) => a + Math.abs(x[key] - x.actual), 0) / r.length * 100;
+  const recent = rows.slice(-24);
+  out.backtest = { rows, n: rows.length, model: mae("model"), naive1: mae("naive1"), naive12: mae("naive12"),
+    recent: { n: recent.length, model: mae("model", recent), naive1: mae("naive1", recent), naive12: mae("naive12", recent) },
+    bias: rows.reduce((a, x) => a + (x.model - x.actual), 0) / rows.length * 100 };
+  // 3. PCE bridge check: feed the actual CPI components through the bridge, compare with actual core PCE
+  const pce = feed.headline.core_pce, br = [];
+  for (let t = Math.max(start, n - 30); t < n; t++) {
+    if (pce[t] == null || core[t] == null) continue;
+    const inp = {}, wts = {}; let ok = true;
+    for (const c of comps) { const v = feed.components[c.id].mm[t], wt = feed.components[c.id].w[t - 1]; if (v == null || wt == null) ok = false; inp[c.id] = v; wts[c.id] = wt; }
+    if (!ok) continue;
+    const cpi = computeCPI(inp, comps, wts), b = computePCE(inp, cpi, {});
+    br.push({ m: feed.months[t], bridge: b.core, actual: pce[t], coreCpi: core[t] });
+  }
+  if (br.length) {
+    const bias = br.reduce((a, x) => a + (x.actual - x.bridge), 0) / br.length;
+    const sx = br.reduce((a, x) => a + x.coreCpi, 0) / br.length, sy = br.reduce((a, x) => a + x.actual, 0) / br.length;
+    const b1 = br.reduce((a, x) => a + (x.coreCpi - sx) * (x.actual - sy), 0) / br.reduce((a, x) => a + (x.coreCpi - sx) ** 2, 0), b0 = sy - b1 * sx;
+    out.bridge = { n: br.length, from: br[0].m, to: br[br.length - 1].m, offset: bias,
+      maeRaw: br.reduce((a, x) => a + Math.abs(x.bridge - x.actual), 0) / br.length * 100,
+      maeCal: br.reduce((a, x) => a + Math.abs(x.bridge + bias - x.actual), 0) / br.length * 100,
+      maeReg: br.reduce((a, x) => a + Math.abs(b0 + b1 * x.coreCpi - x.actual), 0) / br.length * 100,
+      reg: { a: b0, b: b1 } };
+  }
+  return out;
+}
+
+if (typeof module !== "undefined") module.exports = { CPI_COMPONENTS, PCE_ROWS, PCE_HEADLINE, computeCPI, computePCE, roundingRoom, scoreCall, summarize, round1, analyzeFeed, meanLast };
+
+
+// ---------- Calendar ----------
+// Months you can call. Release dates are filled only where BLS has published them.
+function monthsFrom(start, count = 14) {
+  let [y, m] = start.split("-").map(Number); const out = [];
+  for (; out.length < count; m++) { if (m > 12) { m = 1; y++; } out.push(`${y}-${String(m).padStart(2, "0")}`); }
+  return out;
+}
+let MONTHS = monthsFrom("2026-11");
+let FEED = null, AN = null; // feed.json (published data history) and its analysis
+const RELEASES = { "2026-11": "Nov CPI due Thu Dec 10 (the day after the Dec 8–9 FOMC)" };
+const CLEVELAND = { "2026-11": { cpi: 0.07, core_cpi: 0.21, pce: 0.17, core_pce: 0.26, asOf: "Nov 20" } };
+const MEASURES = [
+  { id: "core_cpi", label: "Core CPI", color: "var(--cpi)" },
+  { id: "cpi", label: "Headline CPI", color: "var(--cpih)" },
+  { id: "core_pce", label: "Core PCE", color: "var(--pce)" },
+  { id: "pce", label: "Headline PCE", color: "var(--pceh)" },
+];
+const mLabel = ym => { const [y, m] = ym.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleString("en-US", { month: "short", year: "numeric" }); };
+const fmt = (x, d = 2) => (x === null || x === undefined || !isFinite(x)) ? "–" : (x >= 0 ? "" : "−") + Math.abs(x).toFixed(d);
+const fmtS = (x, d = 1) => (x === null || x === undefined || !isFinite(x)) ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const $ = id => document.getElementById(id);
+
+// ---------- State ----------
+let state = { drafts: {}, calls: [], helpers: { usedBeta: 0.5, spxBeta: 0.5, gasSa: "" } };
+let month = MONTHS[0];
+
+const seedVal = c => AN ? +AN.defaults[c.id].toFixed(2) : c.oct;
+function seedDraft() {
+  return { cpi: Object.fromEntries(CPI_COMPONENTS.map(c => [c.id, seedVal(c)])), pce: {}, pceW: {}, cons: {}, cleve: {} };
+}
+function draft() {
+  if (!state.drafts[month]) state.drafts[month] = seedDraft();
+  return state.drafts[month];
+}
+// Consensus / nowcast: what you typed wins, otherwise the weekly feed, otherwise blank.
+const feedNow = id => (FEED && FEED.nowcast && FEED.nowcast[month] && FEED.nowcast[month][id]) ?? (CLEVELAND[month] ? CLEVELAND[month][id] : undefined);
+const cleveOf = id => { const v = draft().cleve[id]; return v !== undefined && v !== "" ? v : feedNow(id); };
+const consOf = id => { const v = draft().cons[id]; return v !== undefined && v !== "" ? v : (FEED && FEED.consensus && FEED.consensus[month] ? FEED.consensus[month][id] : undefined); };
+const nowAsOf = () => (FEED && FEED.nowcast && FEED.nowcast[month] && FEED.nowcast[month].asOf) || (CLEVELAND[month] && CLEVELAND[month].asOf) || "";
+function lastPrints(id, k = 3) {
+  if (!FEED) return null;
+  const x = FEED.components[id].mm, end = FEED.months.indexOf(FEED.lastCpiMonth);
+  return x.slice(end - k + 1, end + 1);
+}
+function pceMethod() {
+  const d = draft();
+  if (d.pceMethod) return d.pceMethod;
+  if (!AN || !AN.bridge) return "bridge";
+  return AN.bridge.maeReg < AN.bridge.maeCal ? "reg" : "bridgeCal";
+}
+
+// ---------- Storage: account db, localStorage fallback ----------
+let store = null; // {load, save}
+const LS_KEY = "inflation-call-desk-v1";
+function lsStore() {
+  return {
+    kind: "this browser only",
+    async load() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch { return null; } },
+    async save(s) { try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch {} },
+  };
+}
+async function dbStore() {
+  try {
+    if (!window.claude || !window.claude.use) return null;
+    const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    if (!db || !user) return null;
+    const uid = await user.id();
+    if (!uid) return null;
+    const ref = db.collection("data/users/" + uid).doc("desk");
+    return {
+      kind: "your account",
+      async load() {
+        const snap = await ref.get();
+        if (!snap) return null;
+        if (typeof snap.data === "function") return (snap.exists === false) ? null : snap.data();
+        return snap.data !== undefined ? snap.data : snap;
+      },
+      async save(s) { await ref.set(JSON.parse(JSON.stringify(s))); },
+    };
+  } catch (e) { return null; }
+}
+let saving = false, pending = false, saveTimer = null;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  $("saveStatus").textContent = "Unsaved changes";
+  saveTimer = setTimeout(flush, 700);
+}
+async function flush() {
+  if (!store) return;
+  if (saving) { pending = true; return; }
+  saving = true;
+  try { await store.save(state); $("saveStatus").textContent = "Saved to " + store.kind; }
+  catch (e) { $("saveStatus").textContent = "Couldn't save: " + (e && e.message ? e.message : "storage refused") + ". Copy a backup from the Record view."; }
+  saving = false;
+  if (pending) { pending = false; flush(); }
+}
+
+// ---------- Call view ----------
+function buildMonthSelect() {
+  $("month").innerHTML = MONTHS.map(m => `<option value="${m}">${mLabel(m)}</option>`).join("");
+  $("month").value = month;
+}
+
+function cpiTableHTML() {
+  const d = draft();
+  let html = `<thead><tr><th>Component</th><th class="num">Weight</th><th class="num">${FEED ? "Last 3 prints" : "Oct print"}</th>${FEED ? '<th class="num">Trend</th>' : ""}<th class="num">Your m/m %</th><th class="num">Contrib. bp</th><th></th><th>What to watch</th></tr></thead><tbody>`;
+  let last = null;
+  for (const c of CPI_COMPONENTS) {
+    if (c.group !== last) { last = c.group; html += `<tr class="group"><td colspan="${FEED ? 4 : 3}">${GROUPS[c.group]}</td><td class="num" id="g_${c.group}"></td><td colspan="3"></td></tr>`; }
+    const lp = lastPrints(c.id);
+    html += `<tr><td>${esc(c.label)}</td><td class="num">${c.w.toFixed(3)}</td><td class="num" style="white-space:nowrap">${lp ? lp.map(v => fmt(v, 1)).join(" · ") : fmt(c.oct, c.resid ? 2 : 1)}</td>${FEED ? `<td class="num" title="${AN.rules[c.id] ? AN.rules[c.id] + "-month average" : "assumed flat; use the gasoline helper"}">${fmt(seedVal(c), 2)}</td>` : ""}
+      <td class="num"><input type="number" step="0.05" class="yours" id="in_${c.id}" data-cpi="${c.id}" value="${d.cpi[c.id] ?? ""}" aria-label="${esc(c.label)} m/m"></td>
+      <td class="num" id="ct_${c.id}"></td><td style="width:70px"><span class="cbar" id="cb_${c.id}"></span></td><td class="hint">${esc(c.hint)}</td></tr>`;
+  }
+  return html + `</tbody>`;
+}
+
+function pceTableHTML() {
+  const d = draft();
+  let html = `<thead><tr><th>Category</th><th>Price source</th><th class="num">Share %</th><th class="num">m/m %</th><th></th><th class="num">Contrib. bp</th><th>Notes</th></tr></thead><tbody>`;
+  for (const r of PCE_ROWS) {
+    const w = d.pceW[r.id] ?? r.w;
+    const wCell = r.w == null ? `<span id="pw_rem">–</span>` : `<input type="number" step="0.1" data-pcew="${r.id}" value="${w}" aria-label="${esc(r.label)} share" style="width:64px">`;
+    const vCell = r.input ? `<input type="number" step="0.05" class="yours" data-pce="${r.id}" value="${d.pce[r.id] ?? ""}" placeholder="${r.def != null ? r.def : "CPI"}" aria-label="${esc(r.label)} m/m">` : `<span id="pv_${r.id}"></span>`;
+    html += `<tr><td>${esc(r.label)}</td><td><span class="chip">${r.src}</span></td><td class="num">${wCell}</td><td class="num">${vCell}</td><td class="sub" id="ph_${r.id}"></td><td class="num" id="pc_${r.id}"></td><td class="hint">${esc(r.hint || "")}</td></tr>`;
+  }
+  return html + `</tbody>`;
+}
+
+function pceRowsWithWeights() {
+  const d = draft();
+  return PCE_ROWS.map(r => ({ ...r, w: r.w == null ? null : Number(d.pceW[r.id] ?? r.w) }));
+}
+
+function compute() {
+  const d = draft();
+  const cpi = computeCPI(d.cpi);
+  const pce = computePCE(d.cpi, cpi, d.pce, pceRowsWithWeights());
+  const method = pceMethod(), B = AN && AN.bridge;
+  pce.bridgeRaw = pce.core;
+  pce.alt = B ? { bridge: pce.core, bridgeCal: pce.core + B.offset, reg: B.reg.a + B.reg.b * cpi.core } : { bridge: pce.core };
+  pce.core = pce.alt[method] ?? pce.core;
+  const H = PCE_HEADLINE;
+  pce.headline = (pce.core * H.core + Number(d.cpi.food_home) * H.food + cpi.energy * H.energy) / (H.core + H.food + H.energy);
+  return { cpi, pce, method, vals: { core_cpi: cpi.core, cpi: cpi.headline, core_pce: pce.core, pce: pce.headline } };
+}
+
+function render() {
+  const d = draft();
+  const { cpi, pce, vals, method } = compute();
+  // CPI rows
+  const maxAbs = Math.max(...CPI_COMPONENTS.map(c => Math.abs(cpi.contrib[c.id] || 0)), 0.01);
+  for (const c of CPI_COMPONENTS) {
+    const ct = cpi.contrib[c.id] * 100;
+    $("ct_" + c.id).textContent = fmtS(ct, 1);
+    const b = $("cb_" + c.id);
+    b.style.width = (isFinite(ct) ? Math.abs(cpi.contrib[c.id]) / maxAbs * 64 : 0) + "px";
+    b.style.background = ct >= 0 ? "var(--accent)" : "var(--cpi)";
+  }
+  const gv = { food: cpi.food, energy: cpi.energy, goods: cpi.coreGoods, shelter: cpi.shelter, services: cpi.supercore };
+  for (const g in gv) { const el = $("g_" + g); if (el) el.innerHTML = `<span class="num">${fmt(gv[g], 3)}</span>`; }
+
+  // tiles
+  const room = roundingRoom(cpi.core);
+  const near = Math.min(room.downBp, room.upBp) < 1.5;
+  const t = (k, v, dsub, cls = "") => `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${dsub}</div></div>`;
+  $("callTiles").innerHTML =
+    t("Core CPI", `${fmt(cpi.core, 3)}<small>%</small>`, `rounds to ${fmt(room.rounded, 1)} · ${near ? '<span class="chip warn">near a rounding edge</span>' : `${room.downBp.toFixed(1)}bp above the line`}`, "call") +
+    t("Headline CPI", `${fmt(cpi.headline, 3)}<small>%</small>`, `rounds to ${fmt(round1(cpi.headline), 1)} · energy ${fmtS(cpi.energy, 2)}%`, "call") +
+    t("Supercore", `${fmt(cpi.supercore, 3)}<small>%</small>`, `core goods ${fmtS(cpi.coreGoods, 2)} · shelter ${fmtS(cpi.shelter, 2)}`) +
+    t("Core PCE", `${fmt(pce.core, 3)}<small>%</small>`, `rounds to ${fmt(round1(pce.core), 1)} · wedge to core CPI ${fmtS((pce.core - cpi.core) * 100, 1)}bp`, "call") +
+    t("Headline PCE", `${fmt(pce.headline, 3)}<small>%</small>`, `rounds to ${fmt(round1(pce.headline), 1)}`, "call");
+
+  const untouched = CPI_COMPONENTS.every(c => Number(d.cpi[c.id]) === seedVal(c));
+  const moved = CPI_COMPONENTS.filter(c => Math.abs(Number(d.cpi[c.id]) - seedVal(c)) > 1e-9).length;
+  $("seedNote").textContent = AN
+    ? (untouched ? `Every row is still its trend default (6-month average for rent and OER, flat for fuel, 12-month for the rest). That baseline alone has missed core CPI by ${AN.backtest.model.toFixed(1)}bp on average, so the call is only as good as the rows you change.`
+                 : `You have moved ${moved} of ${CPI_COMPONENTS.length} rows off the trend default. Net effect on core CPI: ${fmtS((cpi.core - computeCPI(Object.fromEntries(CPI_COMPONENTS.map(c => [c.id, seedVal(c)]))).core) * 100, 1)}bp.`)
+    : (untouched ? `Every input is still the October 2026 print. Overwrite each row with your ${mLabel(month)} read.` : "");
+  $("releaseNote").textContent = (FEED && FEED.releases && FEED.releases[month]) || RELEASES[month] || "Check the BLS schedule for the release date.";
+  if (AN) {
+    const b = AN.backtest;
+    $("modelCheck").innerHTML = `<h2>How good is the baseline?</h2>
+      <p class="sub">Trend defaults only, no judgment, tested on ${b.n} months (${b.rows[0].m} to ${b.rows[b.n - 1].m}). Average miss on core CPI:</p>
+      <div class="scroll"><table><thead><tr><th>Forecast</th><th class="num">All ${b.n} months</th><th class="num">Last ${b.recent.n}</th></tr></thead><tbody>
+      <tr><td>Component trend defaults (this page)</td><td class="num">${b.model.toFixed(1)}bp</td><td class="num">${b.recent.model.toFixed(1)}bp</td></tr>
+      <tr><td>Core CPI's own 12-month average</td><td class="num">${b.naive12.toFixed(1)}bp</td><td class="num">${b.recent.naive12.toFixed(1)}bp</td></tr>
+      <tr><td>Repeat last month's core CPI</td><td class="num">${b.naive1.toFixed(1)}bp</td><td class="num">${b.recent.naive1.toFixed(1)}bp</td></tr></tbody></table></div>
+      <p class="note">The defaults are no better than a naive average. A call beats this only through the rows where you know something the trend doesn't: used cars, airfares, insurance filings, rent data.</p>`;
+  }
+
+  // PCE rows
+  const lines = pce.lines;
+  for (const l of lines) {
+    const pv = $("pv_" + l.id); if (pv) pv.textContent = fmt(l.v, 2);
+    $("ph_" + l.id).textContent = l.how;
+    $("pc_" + l.id).textContent = fmtS(l.c * 100, 1);
+  }
+  $("pw_rem").textContent = pce.remainder.toFixed(1);
+  $("pceNote").innerHTML = pce.remainder < 5 || pce.remainder > 35
+    ? `<span class="confirm">The editable shares leave ${pce.remainder.toFixed(1)}% for "other core services". Check that the shares still describe core PCE.</span>`
+    : `Core PCE minus core CPI: ${fmtS((pce.core - cpi.core) * 100, 1)}bp. Largest PCE-only drivers: health care (PPI), portfolio management, food services.`;
+  const B = AN && AN.bridge;
+  if (B) {
+    const opt = (id, label, v, mae) => `<label style="display:flex;gap:8px;align-items:baseline;margin:4px 0"><input type="radio" name="pceMethod" value="${id}" ${method === id ? "checked" : ""}><span>${label}: <b class="mono">${fmt(v, 3)}%</b> <span class="sub">· missed by ${mae.toFixed(1)}bp on average, ${mLabel(B.from)} to ${mLabel(B.to)}</span></span></label>`;
+    $("pceMethodBox").innerHTML = `<h3>Which core PCE number to call</h3>` +
+      opt("reg", `Simple fit on core CPI (${B.reg.a.toFixed(3)} + ${B.reg.b.toFixed(2)} × core CPI)`, pce.alt.reg, B.maeReg) +
+      opt("bridgeCal", `Bridge above, plus its average shortfall (${fmtS(B.offset * 100, 1)}bp)`, pce.alt.bridgeCal, B.maeCal) +
+      opt("bridge", "Bridge above, as is", pce.alt.bridge, B.maeRaw) +
+      `<p class="note">The bridge was tested with CPI stand-ins for the PPI rows, so it should do better than shown once you enter the actual PPI reads.</p>`;
+  }
+
+  // Field comparison
+  let fh = `<thead><tr><th>Measure</th><th class="num">Your call</th><th class="num">Rounded</th><th class="num">Consensus</th><th class="num">vs cons. bp</th><th class="num">Cleveland Fed${nowAsOf() ? " (" + nowAsOf() + ")" : ""}</th><th class="num">vs Cleve. bp</th><th class="num">Room ↓/↑ bp</th></tr></thead><tbody>`;
+  for (const m of MEASURES) {
+    const v = vals[m.id], r = roundingRoom(v);
+    const cons = consOf(m.id), cl = cleveOf(m.id);
+    const dc = cons !== undefined && cons !== "" ? (v - cons) * 100 : NaN;
+    const dl = cl !== undefined && cl !== "" ? (v - cl) * 100 : NaN;
+    fh += `<tr><td><i class="cbar" style="width:8px;background:${m.color}"></i> ${m.label}</td><td class="num">${fmt(v, 3)}</td><td class="num">${fmt(r.rounded, 1)}</td>
+      <td class="num"><input type="number" step="0.1" data-cons="${m.id}" value="${cons ?? ""}" aria-label="${m.label} consensus" style="width:64px"></td><td class="num">${fmtS(dc, 1)}</td>
+      <td class="num"><input type="number" step="0.01" data-cleve="${m.id}" value="${cl ?? ""}" aria-label="${m.label} Cleveland Fed" style="width:64px"></td><td class="num">${fmtS(dl, 1)}</td>
+      <td class="num">${r.downBp.toFixed(1)} / ${r.upBp.toFixed(1)}</td></tr>`;
+  }
+  $("fieldTable").innerHTML = fh + "</tbody>";
+
+  // Publish table
+  let ph = `<thead><tr><th>Log</th><th>Measure</th><th class="num">Call</th><th class="num">Consensus</th><th class="num">Cleveland Fed</th><th>Already logged</th></tr></thead><tbody>`;
+  for (const m of MEASURES) {
+    const prior = state.calls.find(c => c.target === month && c.measure === m.id);
+    ph += `<tr><td><input type="checkbox" id="pub_${m.id}" ${m.id === "core_cpi" || m.id === "cpi" || m.id === "core_pce" ? "checked" : ""} aria-label="Log ${m.label}"></td><td>${m.label}</td><td class="num">${fmt(vals[m.id], 3)}</td><td class="num">${fmt(Number(consOf(m.id) ?? NaN), 2)}</td><td class="num">${fmt(Number(cleveOf(m.id) ?? NaN), 2)}</td><td class="sub">${prior ? `yes, ${fmt(prior.call, 3)} on ${esc(prior.published)} (logging again replaces it)` : "no"}</td></tr>`;
+  }
+  $("pubTable").innerHTML = ph + "</tbody>";
+
+  // Helper readouts
+  const h = state.helpers;
+  const gasSa = Number($("gasNsa").value) + Number($("gasSa").value || 0);
+  $("gasOut").textContent = $("gasNsa").value !== "" ? `→ gasoline SA ${fmtS(gasSa, 2)}%` : "";
+  const usedV = Number($("manheim").value) * Number($("usedBeta").value);
+  $("usedOut").textContent = $("manheim").value !== "" ? `→ CPI used cars ${fmtS(usedV, 2)}%` : "";
+  const spxV = Number($("spx").value) * Number($("spxBeta").value);
+  $("spxOut").textContent = $("spx").value !== "" ? `→ portfolio management ${fmtS(spxV, 2)}%` : "";
+}
+
+function wireCall() {
+  $("view-call").addEventListener("input", e => {
+    const el = e.target, d = draft();
+    if (el.dataset.cpi) d.cpi[el.dataset.cpi] = el.value === "" ? 0 : Number(el.value);
+    else if (el.dataset.pce) { if (el.value === "") delete d.pce[el.dataset.pce]; else d.pce[el.dataset.pce] = Number(el.value); }
+    else if (el.dataset.pcew) d.pceW[el.dataset.pcew] = Number(el.value);
+    else if (el.dataset.cons) { if (el.value === "") delete d.cons[el.dataset.cons]; else d.cons[el.dataset.cons] = Number(el.value); }
+    else if (el.dataset.cleve) { if (el.value === "") delete d.cleve[el.dataset.cleve]; else d.cleve[el.dataset.cleve] = Number(el.value); }
+    else if (el.name === "pceMethod") d.pceMethod = el.value;
+    else if (["gasSa", "usedBeta", "spxBeta"].includes(el.id)) state.helpers[el.id] = el.value;
+    else if (!["gasNsa", "manheim", "spx"].includes(el.id)) return;
+    renderKeepFocus();
+    scheduleSave();
+  });
+  $("helpers").addEventListener("click", e => {
+    const k = e.target.dataset.apply; if (!k) return;
+    const d = draft();
+    if (k === "gas" && $("gasNsa").value !== "") d.cpi.gasoline = +(Number($("gasNsa").value) + Number($("gasSa").value || 0)).toFixed(3);
+    if (k === "used" && $("manheim").value !== "") d.cpi.used_veh = +(Number($("manheim").value) * Number($("usedBeta").value)).toFixed(3);
+    if (k === "equity" && $("spx").value !== "") d.pce.p_portfolio = +(Number($("spx").value) * Number($("spxBeta").value)).toFixed(3);
+    rebuildCall(); scheduleSave();
+  });
+  $("month").addEventListener("change", e => { month = e.target.value; rebuildCall(); });
+  let armed = false;
+  $("resetSeed").addEventListener("click", () => {
+    if (!armed) { armed = true; $("resetSeed").textContent = "Click again to reset " + mLabel(month); $("resetSeed").classList.add("confirm"); setTimeout(() => { armed = false; $("resetSeed").textContent = "Reset rows to defaults"; $("resetSeed").classList.remove("confirm"); }, 4000); return; }
+    armed = false; delete state.drafts[month]; $("resetSeed").textContent = "Reset rows to defaults"; $("resetSeed").classList.remove("confirm");
+    rebuildCall(); scheduleSave();
+  });
+  $("logBtn").addEventListener("click", () => {
+    const { vals } = compute(); const d = draft();
+    const pub = $("pubDate").value || new Date().toISOString().slice(0, 10);
+    let n = 0;
+    for (const m of MEASURES) {
+      if (!$("pub_" + m.id).checked) continue;
+      const prior = state.calls.find(c => c.target === month && c.measure === m.id);
+      const rec = {
+        id: prior ? prior.id : (month + "-" + m.id), target: month, measure: m.id, call: +vals[m.id].toFixed(4), published: pub,
+        consensus: consOf(m.id) ?? null, cleveland: cleveOf(m.id) ?? null,
+        print: prior ? prior.print ?? null : null, revised: prior ? prior.revised ?? null : null, note: $("pubNote").value,
+      };
+      state.calls = state.calls.filter(c => c.id !== rec.id).concat(rec);
+      n++;
+    }
+    $("logStatus").textContent = n ? `Logged ${n} call${n > 1 ? "s" : ""} for ${mLabel(month)}.` : "Tick at least one measure to log.";
+    render(); renderRecord(); scheduleSave();
+  });
+}
+
+function renderKeepFocus() {
+  const a = document.activeElement; const sel = a && a.dataset && (a.dataset.cons ? `[data-cons="${a.dataset.cons}"]` : a.dataset.cleve ? `[data-cleve="${a.dataset.cleve}"]` : null);
+  const pos = sel && a.selectionStart;
+  render();
+  if (sel) { const n = document.querySelector(sel); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } }
+}
+
+function rebuildCall() {
+  $("cpiTable").innerHTML = cpiTableHTML();
+  $("pceTable").innerHTML = pceTableHTML();
+  const g = FEED && FEED.gas && FEED.gas[month];
+  if (g && g.nsaChange != null && $("gasNsa").value === "") $("gasNsa").value = g.nsaChange;
+  $("gasSa").value = state.helpers.gasSa ?? ""; $("usedBeta").value = state.helpers.usedBeta ?? 0.5; $("spxBeta").value = state.helpers.spxBeta ?? 0.5;
+  render();
+}
+
+// ---------- Record view ----------
+const mColor = id => (MEASURES.find(m => m.id === id) || MEASURES[0]).color;
+const mName = id => (MEASURES.find(m => m.id === id) || { label: id }).label;
+
+function renderRecord() {
+  const S = summarize(state.calls);
+  const t = (k, v, d) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+  const open = state.calls.filter(c => !scoreCall(c).scored).length;
+  $("recTiles").innerHTML =
+    t("Calls scored", S.n, `${open} waiting for a print`) +
+    t("Average miss", S.n ? S.avgMiss.toFixed(1) + "<small>bp</small>" : "–", S.n ? `bias ${fmtS(S.bias, 1)}bp (+ means you called high)` : "distance from the first print") +
+    t("Rounded print right", S.n ? `${S.roundedRight} <small>of ${S.n}</small>` : "–", "same tenth as the print") +
+    t("Closer than consensus", S.cons.n ? `${S.cons.wins} <small>of ${S.cons.n}</small>` : "–", S.cons.n ? `${S.cons.ties} tied · avg miss ${S.cons.mine.toFixed(1)}bp vs ${S.cons.theirs.toFixed(1)}bp` : "log consensus with each call") +
+    t("Closer than Cleveland Fed", S.cleve.n ? `${S.cleve.wins} <small>of ${S.cleve.n}</small>` : "–", S.cleve.n ? `${S.cleve.ties} tied · avg miss ${S.cleve.mine.toFixed(1)}bp vs ${S.cleve.theirs.toFixed(1)}bp` : "log the nowcast with each call");
+
+  if (!S.n) {
+    $("chartCall").innerHTML = `<div class="empty">No scored calls yet. Log a call on the Build view, then enter the first print below once it's out.</div>`;
+    $("chartMiss").innerHTML = ""; $("yearLine").textContent = "";
+  } else {
+    $("chartCall").innerHTML = callChart(S.rows);
+    $("chartMiss").innerHTML = missChart(S.rows, S.rolling);
+    const yrs = Object.entries(S.byYear).map(([y, v]) => `${y} ${v.avg.toFixed(1)}bp (${v.n} call${v.n > 1 ? "s" : ""})`).join(" · ");
+    $("yearLine").innerHTML = `<b>Average miss by year:</b> ${yrs}.` + (S.n >= 4 ? ` The first ${S.half} calls missed by ${S.firstHalf.toFixed(1)}bp on average, the last ${S.half} by ${S.secondHalf.toFixed(1)}bp.` : "") + (S.n < 20 ? ` ${S.n} call${S.n > 1 ? "s" : ""} is a small sample.` : "");
+  }
+
+  // table
+  const rows = [...state.calls].sort((a, b) => (b.target + b.measure).localeCompare(a.target + a.measure));
+  let h = `<thead><tr><th>Month</th><th>Measure</th><th>Published</th><th class="num">Call</th><th class="num">Consensus</th><th class="num">Cleveland</th><th class="num">First print</th><th class="num">Miss bp</th><th>Rounded</th><th>vs cons.</th><th>vs Cleve.</th><th class="num">Revised</th><th>Note</th><th></th></tr></thead><tbody>`;
+  if (!rows.length) h += `<tr><td colspan="14" class="sub">Nothing logged yet.</td></tr>`;
+  const chip = r => !r ? "–" : `<span class="chip ${r.result === "win" ? "good" : r.result === "loss" ? "bad" : ""}">${r.result === "win" ? "closer" : r.result === "loss" ? "further" : "tie"}</span>`;
+  for (const c of rows) {
+    const s = scoreCall(c);
+    h += `<tr><td>${mLabel(c.target)}</td><td><i class="cbar" style="width:8px;background:${mColor(c.measure)}"></i> ${mName(c.measure)}</td><td class="sub">${esc(c.published)}</td>
+      <td class="num">${fmt(c.call, 3)}</td><td class="num">${fmt(c.consensus ?? NaN, 2)}</td><td class="num">${fmt(c.cleveland ?? NaN, 2)}</td>
+      <td class="num"><input type="number" step="0.001" data-print="${esc(c.id)}" value="${c.print ?? ""}" aria-label="First print ${mName(c.measure)} ${mLabel(c.target)}"></td>
+      <td class="num">${s.scored ? s.miss.toFixed(1) : "–"}</td><td>${s.scored ? (s.roundedRight ? '<span class="chip good">yes</span>' : '<span class="chip bad">no</span>') : "–"}</td>
+      <td>${s.scored ? chip(s.cons) : "–"}</td><td>${s.scored ? chip(s.cleve) : "–"}</td>
+      <td class="num"><input type="number" step="0.001" data-revised="${esc(c.id)}" value="${c.revised ?? ""}" aria-label="Revised print"></td>
+      <td class="hint">${c.printAuto ? '<span class="chip">print auto-filled</span> ' : ""}${esc(c.note || "")}</td><td><button class="small ghost" type="button" data-del="${esc(c.id)}">Delete</button></td></tr>`;
+  }
+  $("recTable").innerHTML = h + "</tbody>";
+  $("backup").value = JSON.stringify({ calls: state.calls }, null, 1);
+}
+
+function chartW() { const w = $("chartCall").clientWidth; return w > 300 ? w - 4 : 640; }
+function scale(v, d0, d1, r0, r1) { return r0 + (v - d0) / (d1 - d0) * (r1 - r0); }
+function niceTicks(lo, hi, n = 6) {
+  const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(s => s >= step0);
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+  const out = []; for (let v = a; v <= b + step / 2; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+function callChart(rows) {
+  const W = Math.max(chartW(), rows.length * 44 + 80), H = 260, L = 48, R = 16, T = 12, B = 40;
+  const vals = rows.flatMap(x => [Number(x.c.call), Number(x.c.print)]);
+  const ticks = niceTicks(Math.min(0, ...vals), Math.max(...vals) + 0.05, 6);
+  const dec = (ticks[1] - ticks[0]) >= 0.1 - 1e-9 ? 1 : 2;
+  const y = v => scale(v, ticks[0], ticks[ticks.length - 1], H - B, T);
+  const x = i => L + (i + 0.5) * ((W - L - R) / rows.length);
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Each call against its first print">`;
+  for (const t of ticks) s += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="#243149" stroke-width="1"/><text x="${L - 6}" y="${y(t) + 3}" text-anchor="end">${t.toFixed(dec)}%</text>`;
+  rows.forEach((r, i) => {
+    const cx = x(i), yc = y(Number(r.c.call)), yp = y(Number(r.c.print)), col = mColor(r.c.measure);
+    s += `<line x1="${cx}" x2="${cx}" y1="${yc}" y2="${yp}" stroke="#8b98ae" stroke-width="1.5"/>`;
+    s += `<circle cx="${cx}" cy="${yc}" r="4.5" fill="${col}"><title>${mName(r.c.measure)} ${mLabel(r.c.target)}: call ${fmt(r.c.call, 3)}, print ${fmt(r.c.print, 3)}</title></circle>`;
+    s += `<rect x="${cx - 4.5}" y="${yp - 4.5}" width="9" height="9" transform="rotate(45 ${cx} ${yp})" fill="var(--bg)" stroke="var(--print)" stroke-width="1.5"/>`;
+    const [yy, mm] = r.c.target.split("-");
+    s += `<text x="${cx}" y="${H - B + 14}" text-anchor="middle">${new Date(+yy, +mm - 1).toLocaleString("en-US", { month: "short" })}</text>`;
+    if (i === 0 || rows[i - 1].c.target.slice(0, 4) !== yy) s += `<text x="${cx}" y="${H - B + 27}" text-anchor="middle">${yy}</text>`;
+  });
+  return s + `</svg>`;
+}
+function missChart(rows, rolling) {
+  const W = Math.max(chartW(), rows.length * 44 + 80), H = 190, L = 48, R = 16, T = 10, B = 36;
+  const mx = Math.max(...rows.map(r => r.s.miss), 4);
+  const ticks = niceTicks(0, mx, 5);
+  const y = v => scale(v, 0, ticks[ticks.length - 1], H - B, T);
+  const bw = Math.min(22, (W - L - R) / rows.length * 0.6);
+  const x = i => L + (i + 0.5) * ((W - L - R) / rows.length);
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Miss in basis points per call">`;
+  for (const t of ticks) s += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="#243149"/><text x="${L - 6}" y="${y(t) + 3}" text-anchor="end">${t}bp</text>`;
+  rows.forEach((r, i) => {
+    s += `<rect x="${x(i) - bw / 2}" y="${y(r.s.miss)}" width="${bw}" height="${Math.max(0.5, y(0) - y(r.s.miss))}" rx="2" fill="${mColor(r.c.measure)}" opacity="0.85"><title>${r.s.miss.toFixed(1)}bp</title></rect>`;
+    const [yy, mm] = r.c.target.split("-");
+    s += `<text x="${x(i)}" y="${H - B + 14}" text-anchor="middle">${new Date(+yy, +mm - 1).toLocaleString("en-US", { month: "short" })}</text>`;
+  });
+  const pts = rolling.map((v, i) => v == null ? null : `${x(i)},${y(v)}`).filter(Boolean);
+  if (pts.length > 1) s += `<polyline points="${pts.join(" ")}" fill="none" stroke="var(--print)" stroke-width="1.8"/>`;
+  const lastI = rolling.length - 1;
+  if (rolling[lastI] != null) s += `<circle cx="${x(lastI)}" cy="${y(rolling[lastI])}" r="3.5" fill="var(--print)"/><text x="${x(lastI)}" y="${y(rolling[lastI]) - 7}" text-anchor="middle" style="fill:var(--print)">${rolling[lastI].toFixed(1)}</text>`;
+  return s + `</svg>`;
+}
+
+function wireRecord() {
+  $("recTable").addEventListener("change", e => {
+    const el = e.target; const id = el.dataset.print || el.dataset.revised; if (!id) return;
+    const c = state.calls.find(c => c.id === id); if (!c) return;
+    const v = el.value === "" ? null : Number(el.value);
+    if (el.dataset.print) { c.print = v; delete c.printAuto; } else c.revised = v;
+    renderRecord(); render(); scheduleSave();
+  });
+  let armed = null;
+  $("recTable").addEventListener("click", e => {
+    const id = e.target.dataset.del; if (!id) return;
+    if (armed !== id) { armed = id; e.target.textContent = "Confirm delete"; e.target.classList.add("confirm"); setTimeout(() => { if (armed === id) { armed = null; renderRecord(); } }, 4000); return; }
+    armed = null; state.calls = state.calls.filter(c => c.id !== id); renderRecord(); render(); scheduleSave();
+  });
+  $("copyBackup").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("backup").value); $("backupStatus").textContent = "Copied."; }
+    catch { $("backup").select(); $("backupStatus").textContent = "Copy was blocked; the text is selected, press Ctrl/Cmd+C."; }
+  });
+  $("loadBackup").addEventListener("click", () => {
+    try {
+      const j = JSON.parse($("backup").value);
+      if (!Array.isArray(j.calls)) throw new Error("no calls list");
+      state.calls = j.calls.filter(c => c && c.target && c.measure && isFinite(Number(c.call)));
+      $("backupStatus").textContent = `Loaded ${state.calls.length} calls.`;
+      renderRecord(); render(); scheduleSave();
+    } catch (err) { $("backupStatus").textContent = "That isn't a backup from this page (" + err.message + ")."; }
+  });
+}
+
+// ---------- Routing ----------
+function route() {
+  const v = ["call", "record", "method"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "call";
+  document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.id === "view-" + v));
+  document.querySelectorAll("nav a").forEach(a => a.toggleAttribute("aria-current", a.dataset.view === v) || (a.dataset.view === v && a.setAttribute("aria-current", "page")));
+  document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+}
+window.addEventListener("hashchange", route);
+
+// ---------- Boot ----------
+async function loadFeed() {
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch("feed.json", { signal: ctl.signal, cache: "no-store" }); clearTimeout(t);
+    if (!r.ok) return;
+    const f = await r.json();
+    if (!f || !f.components || !f.months) return;
+    FEED = f;
+    const li = f.months.indexOf(f.lastCpiMonth);
+    for (const c of CPI_COMPONENTS) { if (f.weightsNow && f.weightsNow[c.id] != null) c.w = f.weightsNow[c.id]; const v = f.components[c.id].mm[li]; if (v != null) c.oct = v; }
+    AN = analyzeFeed(f);
+    const [y, m] = f.lastCpiMonth.split("-").map(Number);
+    MONTHS = monthsFrom(m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`);
+    if (!MONTHS.includes(month)) month = MONTHS[0];
+    $("dataStatus").textContent = `Data through ${mLabel(f.lastCpiMonth)} CPI` + (f.lastPceMonth ? `, ${mLabel(f.lastPceMonth)} PCE` : "") + ` · updated ${f.built.slice(0, 10)}`;
+    $("dataStatus").classList.add("good");
+    $("modelCheck").hidden = false;
+    $("cpiIntro").textContent = `Enter your seasonally adjusted month-over-month read for each component. Weights are BLS relative importance rolled forward to ${mLabel(f.lastCpiMonth)}. Trend is the row's 6- or 12-month average. Contribution is to all-items CPI, in basis points.`;
+  } catch (e) { /* no feed: the page still works with typed inputs */ }
+}
+function applyFeedPrints() { // fill first prints the feed has recorded into calls that are still waiting
+  if (!FEED || !FEED.firstPrints) return 0;
+  let n = 0;
+  for (const c of state.calls) {
+    const fp = FEED.firstPrints[c.target];
+    if ((c.print === null || c.print === undefined || c.print === "") && fp && fp[c.measure] != null) { c.print = +Number(fp[c.measure]).toFixed(3); c.printAuto = true; n++; }
+  }
+  return n;
+}
+(async function boot() {
+  route();
+  await loadFeed();
+  buildMonthSelect();
+  wireCall(); wireRecord();
+  rebuildCall(); renderRecord();
+  const timer = setTimeout(() => { if (!store) { store = lsStore(); $("saveStatus").textContent = "Account storage didn't answer; saving in this browser only."; } }, 10000);
+  const s = await dbStore();
+  if (s) { clearTimeout(timer); store = s; }
+  else if (!store) { clearTimeout(timer); store = lsStore(); }
+  try {
+    const saved = await store.load();
+    if (saved && typeof saved === "object") {
+      state = { drafts: saved.drafts || {}, calls: Array.isArray(saved.calls) ? saved.calls : [], helpers: { ...state.helpers, ...(saved.helpers || {}) } };
+    }
+    $("saveStatus").textContent = (store.kind === "your account" ? "Saved to your account" : "Saving in this browser only");
+  } catch (e) { $("saveStatus").textContent = "Couldn't load saved work: " + (e && e.message ? e.message : "unknown error"); }
+  if (applyFeedPrints()) scheduleSave();
+  rebuildCall(); renderRecord();
+})();
+</script>
+</body>
+</html>
