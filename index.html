@@ -108,6 +108,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
     <nav aria-label="Views">
       <a href="#call" data-view="call">Build the call</a>
       <a href="#record" data-view="record">Record</a>
+      <a href="#path" data-view="path">Path</a>
       <a href="#method" data-view="method">Method</a>
     </nav>
   </header>
@@ -210,6 +211,30 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
     </div>
   </section>
 
+  <!-- ================= PATH ================= -->
+  <section class="view" id="view-path">
+    <div class="bar-row"><h2 style="margin:0">Path</h2><span class="sub">Where each measure is running now, and where the year-over-year rate goes under your monthly pace.</span></div>
+    <div class="empty" id="pathEmpty" hidden>The data feed didn't load, so there is no history to build a path from.</div>
+    <div id="pathBody">
+      <div class="panel">
+        <h3>Run rates, percent</h3>
+        <div class="scroll"><table id="trendTable"></table></div>
+        <p class="note">Compounded from the published month-over-month changes. The CPI pieces are rebuilt from the component rows, so they can sit a few hundredths away from the aggregates BLS publishes.</p>
+      </div>
+      <div class="panel">
+        <h3>Year over year, to December 2027</h3>
+        <div class="legend"><span><i style="background:var(--cpi)"></i>CPI core</span><span><i style="background:var(--cpih)"></i>CPI headline</span><span><i style="background:var(--pce)"></i>PCE core</span><span><i style="background:var(--pceh)"></i>PCE headline</span><span>Solid: published · dashed: your pace</span></div>
+        <div class="scroll" id="chartPath"></div>
+        <div class="scroll" style="margin-top:12px"><table id="pathTable"></table></div>
+        <div class="bar-row">
+          <label for="pathTarget">Target for December 2027, y/y %</label><input type="number" step="0.1" id="pathTarget">
+          <span class="sub" id="pathNeed"></span>
+        </div>
+        <p class="note">History is held fixed and your pace applies from the first unpublished month, moving in a straight line from "pace now" to "pace by Dec 2027". Core rows start at their last three months' average. Headline rows start at the matching core pace, which assumes flat energy: lower them to put in an oil and gasoline unwind. Clear a field to go back to its default. Base effects do the rest: each month's year-over-year rate drops the same month a year earlier.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- ================= METHOD ================= -->
   <section class="view" id="view-method">
     <div class="method">
@@ -241,6 +266,12 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
             <li>Rounded right = your call and the print round to the same tenth.</li>
             <li>Closer than consensus / Cleveland Fed: a tie is within 0.05bp.</li>
             <li>The 6-call average needs at least 3 scored calls.</li>
+          </ul>
+          <h3>Path</h3>
+          <ul>
+            <li>Run rates compound the published m/m changes: 3 and 6 months annualized, 12 months for year over year.</li>
+            <li>The path keeps published history and applies your monthly pace from the first unpublished month, in a straight line to the December 2027 pace. Nothing is forecast for you.</li>
+            <li>A December 2027 year-over-year rate depends only on the twelve monthly changes of 2027.</li>
           </ul>
           <h3>Sources to check each month</h3>
           <ul>
@@ -485,7 +516,30 @@ function analyzeFeed(feed, comps = CPI_COMPONENTS, start = 13) {
   return out;
 }
 
-if (typeof module !== "undefined") module.exports = { CPI_COMPONENTS, PCE_ROWS, PCE_HEADLINE, computeCPI, computePCE, roundingRoom, scoreCall, summarize, round1, analyzeFeed, meanLast };
+// ---------- Run rates and year-over-year path ----------
+function compound(arr, end, k) { // percent change over the k months ending at index `end`; null if any month is missing
+  if (end - k + 1 < 0) return null;
+  let p = 1;
+  for (let i = end - k + 1; i <= end; i++) { if (arr[i] == null) return null; p *= 1 + arr[i] / 100; }
+  return (p - 1) * 100;
+}
+function annualize(pct, k) { return pct == null ? null : (Math.pow(1 + pct / 100, 12 / k) - 1) * 100; }
+function groupHistory(feed, groups, comps = CPI_COMPONENTS) { // weighted m/m history of a set of component rows
+  const ids = comps.filter(c => groups.includes(c.group)).map(c => c.id), out = [null];
+  for (let t = 1; t < feed.months.length; t++) {
+    let s = 0, w = 0, ok = true;
+    for (const id of ids) { const v = feed.components[id].mm[t], wt = feed.components[id].w[t - 1]; if (v == null || wt == null) { ok = false; break; } s += v * wt; w += wt; }
+    out.push(ok && w ? s / w : null);
+  }
+  return out;
+}
+function projectPath(arr, last, total, a, b) { // published m/m through index `last`, then a straight line from pace a to pace b
+  const mm = arr.slice(0, last + 1), n = total - 1 - last;
+  for (let j = 0; j < n; j++) mm.push(n > 1 ? a + (b - a) * j / (n - 1) : b);
+  return { mm, yoy: mm.map((_, i) => compound(mm, i, 12)) };
+}
+
+if (typeof module !== "undefined") module.exports = { CPI_COMPONENTS, PCE_ROWS, PCE_HEADLINE, computeCPI, computePCE, roundingRoom, scoreCall, summarize, round1, analyzeFeed, meanLast, compound, annualize, groupHistory, projectPath };
 
 
 // ---------- Calendar ----------
@@ -512,7 +566,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": 
 const $ = id => document.getElementById(id);
 
 // ---------- State ----------
-let state = { drafts: {}, calls: [], helpers: { usedBeta: 0.5, spxBeta: 0.5, gasSa: "" } };
+let state = { drafts: {}, calls: [], helpers: { usedBeta: 0.5, spxBeta: 0.5, gasSa: "" }, path: {} };
 let month = MONTHS[0];
 
 const seedVal = c => AN ? +AN.defaults[c.id].toFixed(2) : c.oct;
@@ -921,12 +975,103 @@ function wireRecord() {
   });
 }
 
+// ---------- Path view ----------
+const PATH_END = "2027-12";
+const TREND_ROWS = [...MEASURES.map(m => ({ id: m.id, label: m.label, color: m.color })),
+  { id: "g_goods", label: "Core goods", groups: ["goods"] }, { id: "g_shelter", label: "Shelter", groups: ["shelter"] }, { id: "g_super", label: "Core services ex-shelter", groups: ["services"] }];
+function pathLast(id) { return FEED.months.indexOf(id.endsWith("pce") ? FEED.lastPceMonth : FEED.lastCpiMonth); }
+function pathPace(id) {
+  // Core rows start at their own last-three-month average. Headline rows start at the matching core pace (flat energy),
+  // because extrapolating an energy spike or slump for a year is not a neutral default.
+  const avg3 = k => +meanLast(FEED.headline[k], pathLast(k) + 1, 3).toFixed(2);
+  const core = id === "cpi" ? "core_cpi" : id === "pce" ? "core_pce" : id;
+  const def = pathLast(core) >= 0 ? avg3(core) : avg3(id), p = (state.path && state.path[id]) || {};
+  const a = p.a ?? def;
+  return { a, b: p.b ?? a, def, avg3: avg3(id) };
+}
+function renderPath() {
+  $("pathBody").hidden = !FEED; $("pathEmpty").hidden = !!FEED;
+  if (!FEED) return;
+  const cpiLast = FEED.months.indexOf(FEED.lastCpiMonth);
+  let h = `<thead><tr><th>Measure</th><th>Through</th><th class="num">Latest m/m</th><th class="num">3 months annualized</th><th class="num">6 months annualized</th><th class="num">Year over year</th></tr></thead><tbody>`;
+  let sub = false;
+  for (const r of TREND_ROWS) {
+    if (r.groups && !sub) { sub = true; h += `<tr class="group"><td colspan="6">Inside core CPI</td></tr>`; }
+    const arr = r.groups ? groupHistory(FEED, r.groups) : FEED.headline[r.id], last = r.groups ? cpiLast : pathLast(r.id);
+    if (last < 0) continue;
+    h += `<tr><td>${r.color ? `<i class="cbar" style="width:8px;background:${r.color}"></i> ` : ""}${r.label}</td><td class="sub">${mLabel(FEED.months[last])}</td><td class="num">${fmt(arr[last], 2)}</td><td class="num">${fmt(annualize(compound(arr, last, 3), 3), 1)}</td><td class="num">${fmt(annualize(compound(arr, last, 6), 6), 1)}</td><td class="num">${fmt(compound(arr, last, 12), 2)}</td></tr>`;
+  }
+  $("trendTable").innerHTML = h + "</tbody>";
+
+  const [sy, sm] = FEED.months[0].split("-").map(Number), [ey, em] = PATH_END.split("-").map(Number);
+  const total = (ey - sy) * 12 + (em - sm) + 1, all = monthsFrom(FEED.months[0], total);
+  const series = MEASURES.map(m => {
+    const last = pathLast(m.id); if (last < 0 || last >= total - 1) return null;
+    const p = pathPace(m.id);
+    return { m, last, p, ...projectPath(FEED.headline[m.id], last, total, p.a, p.b) };
+  }).filter(Boolean);
+  const target = (state.path && state.path.target) ?? 2.2;
+  if (document.activeElement !== $("pathTarget")) $("pathTarget").value = target;
+  if (!series.length) { $("chartPath").innerHTML = ""; $("pathTable").innerHTML = ""; $("pathNeed").textContent = ""; return; }
+  const iJun = all.indexOf("2027-06"), iDec = total - 1;
+  let t = `<thead><tr><th>Measure</th><th class="num">Latest y/y</th><th class="num">Last 3 m/m, avg</th><th class="num">Pace now, m/m %</th><th class="num">Pace by Dec 2027</th><th class="num">Jun 2027 y/y</th><th class="num">Dec 2027 y/y</th><th class="num">vs target</th></tr></thead><tbody>`;
+  for (const s of series) {
+    t += `<tr><td><i class="cbar" style="width:8px;background:${s.m.color}"></i> ${s.m.label} <span class="sub">from ${mLabel(all[s.last + 1])}</span></td><td class="num">${fmt(s.yoy[s.last], 2)}</td><td class="num">${fmt(s.p.avg3, 2)}</td>
+      <td class="num"><input type="number" step="0.01" class="yours" data-pa="${s.m.id}" value="${s.p.a}" aria-label="${s.m.label} monthly pace now"></td>
+      <td class="num"><input type="number" step="0.01" class="yours" data-pb="${s.m.id}" value="${s.p.b}" aria-label="${s.m.label} monthly pace by December 2027"></td>
+      <td class="num">${fmt(s.yoy[iJun], 2)}</td><td class="num">${fmt(s.yoy[iDec], 2)}</td><td class="num">${fmtS((s.yoy[iDec] - target) * 100, 0)}bp</td></tr>`;
+  }
+  $("pathTable").innerHTML = t + "</tbody>";
+  const need = (Math.pow(1 + target / 100, 1 / 12) - 1) * 100;
+  const d3 = id => { const s = series.find(x => x.m.id === id); return s ? fmt(s.p.def, 2) : "–"; };
+  $("pathNeed").textContent = `${fmt(target, 1)}% in December 2027 needs an average of ${need.toFixed(2)}% a month across the twelve months of 2027. Last three months: core CPI ${d3("core_cpi")}, core PCE ${d3("core_pce")}.`;
+  $("chartPath").innerHTML = pathChart(all, series, cpiLast, target);
+}
+function pathChart(all, series, cpiLast, target) {
+  const s0 = Math.max(12, cpiLast - 24), E = all.length - 1, cnt = E - s0 + 1;
+  const cw = $("chartPath").clientWidth, W = Math.max(cw > 300 ? cw - 4 : 640, 560), H = 290, L = 46, R = 18, T = 14, B = 40;
+  const vals = series.flatMap(s => s.yoy.slice(s0).filter(v => v != null)).concat(target);
+  const ticks = niceTicks(Math.min(...vals) - 0.1, Math.max(...vals) + 0.1, 6);
+  const y = v => scale(v, ticks[0], ticks[ticks.length - 1], H - B, T);
+  const x = i => L + (i - s0) * ((W - L - R) / (cnt - 1));
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Year-over-year inflation, published and projected at your monthly pace">`;
+  s += `<rect x="${x(cpiLast)}" y="${T}" width="${W - R - x(cpiLast)}" height="${H - B - T}" fill="#ffffff" opacity="0.035"/><text x="${x(cpiLast) + 6}" y="${T + 12}">your pace →</text>`;
+  for (const t of ticks) s += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="#243149" stroke-width="1"/><text x="${L - 6}" y="${y(t) + 3}" text-anchor="end">${t.toFixed(1)}%</text>`;
+  s += `<line x1="${L}" x2="${W - R}" y1="${y(target)}" y2="${y(target)}" stroke="var(--accent)" stroke-width="1" stroke-dasharray="2 4"/><text x="${W - R - 2}" y="${y(target) - 5}" text-anchor="end" style="fill:var(--accent)">${fmt(target, 1)}% target</text>`;
+  for (let i = s0; i <= E; i++) {
+    const [yy, mm] = all[i].split("-").map(Number);
+    if ((mm - 1) % 3 === 0) s += `<text x="${x(i)}" y="${H - B + 14}" text-anchor="middle">${new Date(yy, mm - 1).toLocaleString("en-US", { month: "short" })}</text>`;
+    if (mm === 1) s += `<text x="${x(i)}" y="${H - B + 27}" text-anchor="middle">${yy}</text>`;
+  }
+  for (const r of series) {
+    const pt = i => `${x(i).toFixed(1)},${y(r.yoy[i]).toFixed(1)}`, idx = (a, b) => { const o = []; for (let i = a; i <= b; i++) if (r.yoy[i] != null) o.push(i); return o; };
+    s += `<polyline points="${idx(s0, r.last).map(pt).join(" ")}" fill="none" stroke="${r.m.color}" stroke-width="1.8"/>`;
+    s += `<polyline points="${idx(r.last, E).map(pt).join(" ")}" fill="none" stroke="${r.m.color}" stroke-width="1.8" stroke-dasharray="5 4"/>`;
+    s += `<circle cx="${x(r.last)}" cy="${y(r.yoy[r.last])}" r="3.5" fill="${r.m.color}"/><circle cx="${x(E)}" cy="${y(r.yoy[E])}" r="3.5" fill="var(--bg)" stroke="${r.m.color}" stroke-width="1.5"/>`;
+  }
+  for (const r of series) for (let i = s0; i <= E; i++) if (r.yoy[i] != null)
+    s += `<circle cx="${x(i)}" cy="${y(r.yoy[i])}" r="6" fill="transparent"><title>${r.m.label}, ${mLabel(all[i])}: ${fmt(r.yoy[i], 2)}% y/y (${i <= r.last ? "published" : "at your pace"})</title></circle>`;
+  return s + `</svg>`;
+}
+function wirePath() {
+  $("view-path").addEventListener("change", e => {
+    const el = e.target; state.path = state.path || {};
+    const set = (id, k) => { const o = state.path[id] = state.path[id] || {}; if (el.value === "") delete o[k]; else o[k] = Number(el.value); };
+    if (el.dataset.pa) set(el.dataset.pa, "a");
+    else if (el.dataset.pb) set(el.dataset.pb, "b");
+    else if (el.id === "pathTarget") { if (el.value === "") delete state.path.target; else state.path.target = Number(el.value); }
+    else return;
+    renderPath(); scheduleSave();
+  });
+}
+
 // ---------- Routing ----------
 function route() {
-  const v = ["call", "record", "method"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "call";
+  const v = ["call", "record", "path", "method"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "call";
   document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.id === "view-" + v));
   document.querySelectorAll("nav a").forEach(a => a.toggleAttribute("aria-current", a.dataset.view === v) || (a.dataset.view === v && a.setAttribute("aria-current", "page")));
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  if (v === "path") renderPath();
 }
 window.addEventListener("hashchange", route);
 
@@ -964,8 +1109,8 @@ function applyFeedPrints() { // fill first prints the feed has recorded into cal
   route();
   await loadFeed();
   buildMonthSelect();
-  wireCall(); wireRecord();
-  rebuildCall(); renderRecord();
+  wireCall(); wireRecord(); wirePath();
+  rebuildCall(); renderRecord(); renderPath();
   const timer = setTimeout(() => { if (!store) { store = lsStore(); $("saveStatus").textContent = "Account storage didn't answer; saving in this browser only."; } }, 10000);
   const s = await dbStore();
   if (s) { clearTimeout(timer); store = s; }
@@ -973,12 +1118,12 @@ function applyFeedPrints() { // fill first prints the feed has recorded into cal
   try {
     const saved = await store.load();
     if (saved && typeof saved === "object") {
-      state = { drafts: saved.drafts || {}, calls: Array.isArray(saved.calls) ? saved.calls : [], helpers: { ...state.helpers, ...(saved.helpers || {}) } };
+      state = { drafts: saved.drafts || {}, calls: Array.isArray(saved.calls) ? saved.calls : [], helpers: { ...state.helpers, ...(saved.helpers || {}) }, path: saved.path && typeof saved.path === "object" ? saved.path : {} };
     }
     $("saveStatus").textContent = (store.kind === "your account" ? "Saved to your account" : "Saving in this browser only");
   } catch (e) { $("saveStatus").textContent = "Couldn't load saved work: " + (e && e.message ? e.message : "unknown error"); }
   if (applyFeedPrints()) scheduleSave();
-  rebuildCall(); renderRecord();
+  rebuildCall(); renderRecord(); renderPath();
 })();
 </script>
 </body>
