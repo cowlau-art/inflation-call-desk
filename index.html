@@ -139,19 +139,13 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
           <h2>Helpers</h2>
           <div class="helper">
             <h3>Gasoline</h3>
-            <p class="sub">Monthly average retail price change (EIA weekly or AAA), unadjusted, plus the seasonal adjustment. Last month's adjustment was +1.7pp (−0.7% raw printed +1.0% SA).</p>
+            <p class="sub">Monthly average retail price change (EIA weekly), unadjusted, plus the seasonal adjustment.</p>
             <div class="row"><label for="gasNsa">Raw change %</label><input type="number" step="0.1" id="gasNsa"><label for="gasSa">Seasonal adj. pp</label><input type="number" step="0.1" id="gasSa"><button class="small" type="button" data-apply="gas">Apply</button></div>
             <p class="sub mono" id="gasOut"></p>
           </div>
           <div class="helper">
-            <h3>Used cars</h3>
-            <p class="sub">CPI used cars tends to follow the Manheim index with a lag of about two months and only partial pass-through. The defaults are a rule of thumb; fit your own.</p>
-            <div class="row"><label for="manheim">Manheim m/m % (lagged)</label><input type="number" step="0.1" id="manheim"><label for="usedBeta">Pass-through</label><input type="number" step="0.05" id="usedBeta"><button class="small" type="button" data-apply="used">Apply</button></div>
-            <p class="sub mono" id="usedOut"></p>
-          </div>
-          <div class="helper">
             <h3>Portfolio management (PCE only)</h3>
-            <p class="sub">The PPI for portfolio management follows asset values with a lag, which is the main driver of the CPI–PCE wedge when stocks move. Use last month's average S&amp;P 500 level change.</p>
+            <p class="sub">The PPI for portfolio management follows asset values with a lag, which is the main driver of the CPI–PCE wedge when stocks move. Enter the change in last month's average S&amp;P 500 level and a pass-through you've estimated from the public PPI series.</p>
             <div class="row"><label for="spx">S&amp;P 500 avg level m/m %</label><input type="number" step="0.1" id="spx"><label for="spxBeta">Pass-through</label><input type="number" step="0.05" id="spxBeta"><button class="small" type="button" data-apply="equity">Apply</button></div>
             <p class="sub mono" id="spxOut"></p>
           </div>
@@ -205,7 +199,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
     </div>
     <div class="panel">
       <h3>Backup</h3>
-      <p class="sub">Your record saves to your account automatically. Copy it out here, or paste a backup in and load it.</p>
+      <p class="sub">Your record saves automatically. Copy it out here, or paste a backup in and load it.</p>
       <textarea id="backup" aria-label="Record backup JSON"></textarea>
       <div class="bar-row"><button type="button" id="copyBackup">Copy backup</button><button type="button" id="loadBackup">Load pasted backup</button><span class="status" id="backupStatus"></span></div>
     </div>
@@ -239,6 +233,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
   <section class="view" id="view-method">
     <div class="method">
       <h2>How the call is built</h2>
+      <p>Everything here comes from free public sources. The CPI side uses the weights and index levels the BLS publishes: set a change for each component, then add them up. The PCE side follows the approach the Chicago Fed published for <a href="https://www.chicagofed.org/publications/chicago-fed-letter/2026/529">Flash PCE</a>: use CPI and PPI prices for the parts of PCE that BEA prices with them, and a trend for the parts it estimates itself. The result is compared with the Cleveland Fed nowcast and scored against the first print.</p>
       <div class="prose-cols">
         <div>
           <h3>CPI</h3>
@@ -247,8 +242,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
             <li>Each component's contribution is its weight × your m/m. Core is the weighted average of the goods, shelter and services rows; supercore is services excluding shelter.</li>
             <li>Each row starts at its trend default: the 6-month average for rent and OER, flat for gasoline and other fuels, and the 12-month average for everything else, computed from seasonally adjusted index levels. "Other" rows and motor vehicle insurance are backed out of the published aggregates, so their history is derived, not published.</li>
             <li>Weights roll forward each month by relative price changes, the way BLS updates relative importance between reweightings.</li>
-            <li>October and November 2025 changes are interpolated: BLS collected no prices in October 2025.</li>
-            <li>The data refreshes weekly. First prints are recorded the first week they appear and never overwritten, so later revisions cannot change your score.</li>
+            <li>BLS collected no prices in October 2025, so CPI series with no October value are interpolated.</li>
+            <li>Data is updated by running the build script. First prints are recorded once and never overwritten, so later revisions cannot change your score.</li>
           </ul>
           <h3>PCE</h3>
           <ul>
@@ -278,12 +273,11 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
             <li><a href="https://www.clevelandfed.org/indicators-and-data/inflation-nowcasting">Cleveland Fed inflation nowcast</a></li>
             <li><a href="https://www.chicagofed.org/publications/chicago-fed-letter/2026/529">Chicago Fed, Flash PCE</a></li>
             <li><a href="https://www.eia.gov/petroleum/gasdiesel/">EIA weekly gasoline prices</a></li>
-            <li><a href="https://site.manheim.com/en/services/consulting/used-vehicle-value-index.html">Manheim Used Vehicle Value Index</a></li>
             <li><a href="https://apps.bea.gov/iTable/?reqid=19&amp;step=2&amp;isuri=1&amp;categories=survey">BEA NIPA tables</a> (2.4.5U for PCE shares)</li>
           </ul>
         </div>
       </div>
-      <p class="note">This is a forecasting worksheet, not investment advice. Approximate PCE shares and the helper pass-through numbers are starting points to replace with your own estimates.</p>
+      <p class="note">This is a forecasting worksheet, not investment advice. The PCE shares are approximate and editable. Replace them with the current ones from BEA Table 2.4.5U. The starting values for portfolio management, other financial services and nonprofits are placeholders, not forecasts.</p>
     </div>
   </section>
 </div>
@@ -294,23 +288,23 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
 // Residual rows are what is left of each published aggregate after the named rows.
 const CPI_COMPONENTS = [
   // id, label, group, weight, octPrint (SA m/m, Oct 2026), driver hint
-  { id: "food_home", label: "Food at home", group: "food", w: 8.162, oct: 0.4, hint: "Grocery scrapers, USDA retail prices, PPI finished consumer foods" },
+  { id: "food_home", label: "Food at home", group: "food", w: 8.162, oct: 0.4, hint: "USDA retail prices, PPI finished consumer foods" },
   { id: "food_away", label: "Food away from home", group: "food", w: 5.285, oct: 0.5, hint: "Menu-price trend; sticky near 0.3" },
   { id: "gasoline", label: "Gasoline (all types)", group: "energy", w: 4.080, oct: 1.0, hint: "Use the gasoline helper: EIA/AAA monthly average, then seasonal factor", helper: "gas" },
   { id: "energy_oth", label: "Fuel oil and other motor fuel", group: "energy", w: 0.323, oct: 2.0, hint: "Heating oil / diesel futures" },
   { id: "electricity", label: "Electricity", group: "energy", w: 2.513, oct: 0.9, hint: "EIA retail price, PJM/ISO pass-through" },
   { id: "gas_service", label: "Utility (piped) gas", group: "energy", w: 0.732, oct: -0.8, hint: "Henry Hub, 1 to 2 month lag" },
-  { id: "apparel", label: "Apparel", group: "goods", w: 2.489, oct: 0.1, hint: "Online apparel scrapers; tariff pass-through" },
+  { id: "apparel", label: "Apparel", group: "goods", w: 2.489, oct: 0.1, hint: "Tariff pass-through" },
   { id: "new_veh", label: "New vehicles", group: "goods", w: 3.729, oct: 0.2, hint: "J.D. Power / Kelley transaction prices, incentives" },
-  { id: "used_veh", label: "Used cars and trucks", group: "goods", w: 2.670, oct: -1.2, hint: "Use the used-car helper: Manheim, lagged", helper: "used" },
+  { id: "used_veh", label: "Used cars and trucks", group: "goods", w: 2.670, oct: -1.2, hint: "Last three prints; moves more month to month than most rows" },
   { id: "med_goods", label: "Medical care commodities", group: "goods", w: 1.378, oct: 0.5, hint: "Rx list-price changes; noisy" },
   { id: "goods_oth", label: "Other core goods", group: "goods", w: 8.541, oct: 0.55, hint: "Furnishings, recreation, household goods; tariff exposure. No clean series: your read", resid: true },
-  { id: "rent", label: "Rent of primary residence", group: "shelter", w: 7.707, oct: 0.2, hint: "6-month panel: trend of last prints, Zillow/Apartment List with ~12 month lag" },
+  { id: "rent", label: "Rent of primary residence", group: "shelter", w: 7.707, oct: 0.2, hint: "6-month panel: trend of the last prints" },
   { id: "oer", label: "Owners' equivalent rent", group: "shelter", w: 25.853, oct: 0.3, hint: "Tracks rent; watch single-family weight and the 6-month panel rotation" },
   { id: "shelter_oth", label: "Lodging and tenants' insurance", group: "shelter", w: 1.678, oct: 0.5, hint: "Hotel rates (STR); volatile" , resid: true },
   { id: "med_svc", label: "Medical care services", group: "services", w: 6.813, oct: 0.3, hint: "Physician/hospital trend; health insurance retained-earnings method" },
   { id: "mv_ins", label: "Motor vehicle insurance", group: "services", w: 2.510, oct: 0.7, hint: "State rate filings (S&P/RateWatch)" },
-  { id: "airfare", label: "Airline fares", group: "services", w: 1.055, oct: 0.4, hint: "Jet fuel, fare scrapers; very volatile" },
+  { id: "airfare", label: "Airline fares", group: "services", w: 1.055, oct: 0.4, hint: "Jet fuel; very volatile" },
   { id: "mv_maint", label: "Vehicle maintenance and repair", group: "services", w: 1.065, oct: 0.6, hint: "Parts costs, labor" },
   { id: "trans_oth", label: "Other transportation services", group: "services", w: 1.626, oct: 0.4, hint: "Car rental, fees, public transit", resid: true },
   { id: "svc_oth", label: "Other core services", group: "services", w: 11.791, oct: 0.38, hint: "Recreation, education, communication, personal and financial services. Your read", resid: true },
@@ -565,7 +559,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": 
 const $ = id => document.getElementById(id);
 
 // ---------- State ----------
-let state = { drafts: {}, calls: [], helpers: { usedBeta: 0.5, spxBeta: 0.5, gasSa: "" }, path: {} };
+let state = { drafts: {}, calls: [], helpers: { spxBeta: "", gasSa: "" }, path: {} };
 let month = MONTHS[0];
 
 const seedVal = c => AN ? +AN.defaults[c.id].toFixed(2) : c.oct;
@@ -576,7 +570,7 @@ function draft() {
   if (!state.drafts[month]) state.drafts[month] = seedDraft();
   return state.drafts[month];
 }
-// Consensus / nowcast: what you typed wins, otherwise the weekly feed, otherwise blank.
+// Consensus / nowcast: what you typed wins, otherwise the feed, otherwise blank.
 const feedNow = id => (FEED && FEED.nowcast && FEED.nowcast[month] && FEED.nowcast[month][id]) ?? (CLEVELAND[month] ? CLEVELAND[month][id] : undefined);
 const cleveOf = id => { const v = draft().cleve[id]; return v !== undefined && v !== "" ? v : feedNow(id); };
 const consOf = id => { const v = draft().cons[id]; return v !== undefined && v !== "" ? v : (FEED && FEED.consensus && FEED.consensus[month] ? FEED.consensus[month][id] : undefined); };
@@ -730,7 +724,7 @@ function render() {
       <tr><td>Component trend defaults (this page)</td><td class="num">${b.model.toFixed(1)}bp</td><td class="num">${b.recent.model.toFixed(1)}bp</td></tr>
       <tr><td>Core CPI's own 12-month average</td><td class="num">${b.naive12.toFixed(1)}bp</td><td class="num">${b.recent.naive12.toFixed(1)}bp</td></tr>
       <tr><td>Repeat last month's core CPI</td><td class="num">${b.naive1.toFixed(1)}bp</td><td class="num">${b.recent.naive1.toFixed(1)}bp</td></tr></tbody></table></div>
-      <p class="note">The defaults are no better than a naive average. A call beats this only through the rows where you know something the trend doesn't: used cars, airfares, insurance filings, rent data.</p>`;
+      <p class="note">The defaults are no better than a naive average. A call beats this only through the rows where you know something the trend doesn't: gasoline, airfares, insurance filings, rent data.</p>`;
   }
 
   // PCE rows
@@ -780,10 +774,8 @@ function render() {
   const h = state.helpers;
   const gasSa = Number($("gasNsa").value) + Number($("gasSa").value || 0);
   $("gasOut").textContent = $("gasNsa").value !== "" ? `→ gasoline SA ${fmtS(gasSa, 2)}%` : "";
-  const usedV = Number($("manheim").value) * Number($("usedBeta").value);
-  $("usedOut").textContent = $("manheim").value !== "" ? `→ CPI used cars ${fmtS(usedV, 2)}%` : "";
   const spxV = Number($("spx").value) * Number($("spxBeta").value);
-  $("spxOut").textContent = $("spx").value !== "" ? `→ portfolio management ${fmtS(spxV, 2)}%` : "";
+  $("spxOut").textContent = $("spx").value !== "" && $("spxBeta").value !== "" ? `→ portfolio management ${fmtS(spxV, 2)}%` : "";
 }
 
 function wireCall() {
@@ -795,8 +787,8 @@ function wireCall() {
     else if (el.dataset.cons) { if (el.value === "") delete d.cons[el.dataset.cons]; else d.cons[el.dataset.cons] = Number(el.value); }
     else if (el.dataset.cleve) { if (el.value === "") delete d.cleve[el.dataset.cleve]; else d.cleve[el.dataset.cleve] = Number(el.value); }
     else if (el.name === "pceMethod") d.pceMethod = el.value;
-    else if (["gasSa", "usedBeta", "spxBeta"].includes(el.id)) state.helpers[el.id] = el.value;
-    else if (!["gasNsa", "manheim", "spx"].includes(el.id)) return;
+    else if (["gasSa", "spxBeta"].includes(el.id)) state.helpers[el.id] = el.value;
+    else if (!["gasNsa", "spx"].includes(el.id)) return;
     renderKeepFocus();
     scheduleSave();
   });
@@ -804,8 +796,7 @@ function wireCall() {
     const k = e.target.dataset.apply; if (!k) return;
     const d = draft();
     if (k === "gas" && $("gasNsa").value !== "") d.cpi.gasoline = +(Number($("gasNsa").value) + Number($("gasSa").value || 0)).toFixed(3);
-    if (k === "used" && $("manheim").value !== "") d.cpi.used_veh = +(Number($("manheim").value) * Number($("usedBeta").value)).toFixed(3);
-    if (k === "equity" && $("spx").value !== "") d.pce.p_portfolio = +(Number($("spx").value) * Number($("spxBeta").value)).toFixed(3);
+    if (k === "equity" && $("spx").value !== "" && $("spxBeta").value !== "") d.pce.p_portfolio = +(Number($("spx").value) * Number($("spxBeta").value)).toFixed(3);
     rebuildCall(); scheduleSave();
   });
   $("month").addEventListener("change", e => { month = e.target.value; rebuildCall(); });
@@ -847,7 +838,7 @@ function rebuildCall() {
   $("pceTable").innerHTML = pceTableHTML();
   const g = FEED && FEED.gas && FEED.gas[month];
   if (g && g.nsaChange != null && $("gasNsa").value === "") $("gasNsa").value = g.nsaChange;
-  $("gasSa").value = state.helpers.gasSa ?? ""; $("usedBeta").value = state.helpers.usedBeta ?? 0.5; $("spxBeta").value = state.helpers.spxBeta ?? 0.5;
+  $("gasSa").value = state.helpers.gasSa ?? ""; $("spxBeta").value = state.helpers.spxBeta ?? "";
   render();
 }
 
@@ -1068,7 +1059,6 @@ function wirePath() {
 function route() {
   const v = ["call", "record", "path", "method"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "call";
   document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.id === "view-" + v));
-  document.querySelectorAll("nav a").forEach(a => a.toggleAttribute("aria-current", a.dataset.view === v) || (a.dataset.view === v && a.setAttribute("aria-current", "page")));
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   if (v === "path") renderPath();
 }
