@@ -233,6 +233,11 @@ def build_feed(levels, state):
 
     last_cpi = last_month_with(headline["core_cpi"], months)
     last_i = months.index(last_cpi)
+    # BLS publishes every CPI series at once, so a hole here means the update was only partly entered.
+    needed = {s for _, s, _ in COMPONENTS if s} | {s for s, _ in AGG.values()}
+    missing = sorted(s for s in needed if history.level(s, last_i) is None)
+    if missing:
+        sys.exit(f"{last_cpi} has core CPI but no value for: {', '.join(missing)}. Nothing was written.")
     weights_now = {c: round(weights[c][last_i], 3) for c in weights}
     total = sum(weights_now.values())
     weights_now = {c: round(w * 100 / total, 3) for c, w in weights_now.items()}

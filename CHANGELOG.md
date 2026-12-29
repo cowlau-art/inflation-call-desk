@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+- Add November CPI and PCE. October PCE is stored as first published on November 25, taken from ALFRED.
+- Stop with a clear message, and write nothing, when a month is only partly entered.
+
 ## 2026-12-28
 - Rebuild the method notes on free public sources only: BLS, BEA, and the Chicago, Cleveland and St. Louis Feds.
 - Remove the used-car helper, which relied on a private index, and the preset pass-through numbers, which had no public source.
