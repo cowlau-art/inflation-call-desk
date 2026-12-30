@@ -2,7 +2,7 @@ name: Refresh the feed
 
 on:
   schedule:
-    - cron: "52 14 * * 1-5"   # weekdays, after the 8:30 am Eastern releases and the 10 am nowcast (UTC)
+    - cron: "52 15 * * 1-5"   # weekdays, after the 8:30 am Eastern releases and the 10 am nowcast (UTC)
   workflow_dispatch:
 
 permissions:
