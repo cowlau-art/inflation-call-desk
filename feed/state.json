@@ -21,11 +21,11 @@
  },
  "nowcast": {
   "2026-11": {
-   "cpi": 0.0,
+   "cpi": -0.06,
    "core_cpi": 0.21,
-   "pce": 0.14,
-   "core_pce": 0.27,
-   "asOf": "Nov 30"
+   "pce": 0.06,
+   "core_pce": 0.25,
+   "asOf": "Dec 17"
   },
   "2026-10": {
    "pce": 0.31,
@@ -37,12 +37,21 @@
    "core_cpi": 0.24,
    "pce": 0.15,
    "core_pce": 0.28,
-   "asOf": "Dec 29"
+   "asOf": "Dec 24"
   }
  },
  "releases": {
   "2026-11": "Nov CPI due Thu Dec 10 (the day after the Dec 8-9 FOMC)",
-  "2026-12": "Dec CPI due Wed Jan 13"
+  "2026-12": "Dec CPI due Wed Jan 13",
+  "2027-01": "Jan CPI due Thu Feb 11",
+  "2027-02": "Feb CPI due Wed Mar 10",
+  "2027-03": "Mar CPI due Tue Apr 13",
+  "2027-04": "Apr CPI due Wed May 12",
+  "2027-05": "May CPI due Thu Jun 10",
+  "2027-06": "Jun CPI due Wed Jul 14",
+  "2027-07": "Jul CPI due Wed Aug 11",
+  "2027-10": "Oct CPI due Wed Nov 10",
+  "2027-11": "Nov CPI due Fri Dec 10"
  },
  "gas": {},
  "consensus": {}
