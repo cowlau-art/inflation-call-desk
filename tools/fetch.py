@@ -29,7 +29,8 @@ RELEASES = {
 
 
 def download(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) inflation-call-desk"})
+    request = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) inflation-call-desk", "Accept": "*/*"})   # FRED hangs without it
     for attempt in range(1, 5):
         try:
             with urllib.request.urlopen(request, timeout=45) as response:
