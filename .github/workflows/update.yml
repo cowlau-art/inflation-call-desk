@@ -1,0 +1,35 @@
+name: Refresh the feed
+
+on:
+  schedule:
+    - cron: "52 14 * * 1-5"   # weekdays, after the 8:30 am Eastern releases and the 10 am nowcast (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: refresh-feed
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - run: python tools/fetch.py feed/levels.csv /tmp/updates.json
+      - run: python tools/build_feed.py feed/levels.csv feed/state.json feed.json /tmp/updates.json
+      - name: Publish if a number changed
+        run: |
+          if git diff --quiet -- feed; then
+            echo "Nothing new"
+            exit 0
+          fi
+          git config user.name "cowlau-art"
+          git config user.email "253646789+cowlau-art@users.noreply.github.com"
+          git commit -am "Refresh the feed: $(date -u +%F)"
+          git push

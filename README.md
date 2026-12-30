@@ -24,6 +24,7 @@ Most inflation "calls" are a single number with no trail behind it. I wanted a p
 ```
 feed/levels.csv      monthly index levels, one column per FRED series
 feed/state.json      first prints, nowcast, release dates, gasoline, consensus
+tools/fetch.py       collects new numbers from FRED and the Cleveland Fed
 tools/build_feed.py  merges updates into the two files above and writes feed.json
 feed.json            everything the page reads: m/m history, rolled weights, first prints
 index.html           the page: model, views and charts in one file, no build step
@@ -42,7 +43,9 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-To add a month of data, write an `updates.json` in the format given at the top of `tools/build_feed.py`, then:
+A scheduled workflow does this every weekday morning: `tools/fetch.py` collects new index levels from FRED and the Cleveland Fed nowcast, and the feed is rebuilt if a number changed. Consensus and gasoline are still entered by hand.
+
+To add a month of data yourself, write an `updates.json` in the format given at the top of `tools/build_feed.py`, then:
 
 ```
 python3 tools/build_feed.py feed/levels.csv feed/state.json feed.json updates.json
