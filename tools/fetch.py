@@ -58,16 +58,14 @@ def fetch_nowcast():
     """The latest nowcast for each of the two newest months, in percent month over month."""
     out = {}
     for chart in json.loads(download(NOWCAST_URL))[-2:]:
-        labels = [c["label"] for c in chart["categories"][0]["category"] if c.get("label")]
         month, values = chart["chart"]["subcaption"], {}
         for line in chart["dataset"]:
             name = NOWCAST_SERIES.get(line["seriesname"])
-            points = [(i, p["value"]) for i, p in enumerate(line["data"]) if p.get("value")]
+            points = [p["value"] for p in line["data"] if p.get("value")]
             if name and points:
-                last, value = points[-1]
-                values[name] = round(float(value), 2)
-                day = datetime.datetime.strptime(labels[last], "%m/%d")
-                values["asOf"] = f"{day:%b} {day.day}"
+                values[name] = round(float(points[-1]), 2)
+        updated = datetime.date.fromisoformat(chart["chart"]["_comment"][:10])
+        values["asOf"] = f"{updated:%b} {updated.day}"
         if any(name in values for name in NOWCAST_SERIES.values()):
             out[month] = values
     return out
