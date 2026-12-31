@@ -25,7 +25,7 @@
    "core_cpi": 0.21,
    "pce": 0.06,
    "core_pce": 0.25,
-   "asOf": "Dec 30"
+   "asOf": "Dec 31"
   },
   "2026-10": {
    "pce": 0.31,
@@ -37,7 +37,7 @@
    "core_cpi": 0.24,
    "pce": 0.14,
    "core_pce": 0.28,
-   "asOf": "Dec 30"
+   "asOf": "Dec 31"
   }
  },
  "releases": {
